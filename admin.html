@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<meta name="robots" content="noindex, nofollow">
+<title>지율이 수첩 관리</title>
+<link rel="icon" href="apple-touch-icon.png">
+<style>
+:root{--blue:#3182F6;--blue2:#2272EB;--blue3:#1B64DA;--bluebg:#E8F3FF;--t1:#191F28;--t2:#4E5968;--t3:#6B7684;--t4:#8B95A1;--t5:#B0B8C1;--l1:#E5E8EB;--l2:#D1D6DB;--bg:#F2F4F6;--bg2:#F9FAFB;--red:#F04452;--red2:#E42939;--redbg:#FFEEEE;--org:#E8710A;--orgbg:#FFF3E0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;color:var(--t1);background:var(--bg);font-size:14px;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+#narrow{display:none;position:fixed;inset:0;background:#fff;z-index:99;align-items:center;justify-content:center;text-align:center;padding:40px;color:var(--t2);line-height:1.7}
+@media (max-width:1099px){#narrow{display:flex}}
+.app{display:grid;grid-template-columns:232px 1fr;height:100vh}
+.side{background:#fff;border-right:1px solid var(--l1);display:flex;flex-direction:column;padding:20px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 22px}
+.brand img{width:32px;height:32px;border-radius:9px}
+.brand b{font-size:16px}
+.brand small{display:block;color:var(--t4);font-size:12px;font-weight:500}
+.nav button{display:flex;align-items:center;justify-content:space-between;width:100%;border:none;background:none;border-radius:10px;padding:10px 12px;margin-bottom:2px;font-size:14.5px;color:var(--t2);text-align:left}
+.nav button:hover{background:var(--bg2)}
+.nav button.on{background:var(--bluebg);color:var(--blue3);font-weight:700}
+.nav .cnt{font-size:12px;font-weight:700;border-radius:999px;padding:1px 8px;background:var(--red);color:#fff}
+.side .foot{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--l1);color:var(--t4);font-size:12px;line-height:1.6}
+.side .foot a{color:var(--t3)}
+.main{display:grid;grid-template-columns:1fr;overflow:hidden}
+.main.withd{grid-template-columns:1fr 440px}
+.content{overflow:auto;padding:28px 32px 60px}
+.detail{overflow:auto;background:#fff;border-left:1px solid var(--l1);padding:24px 24px 60px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
+.head h1{font-size:22px;margin:0}
+.head p{margin:4px 0 0;color:var(--t3);font-size:13px}
+.card{background:#fff;border-radius:16px;border:1px solid var(--l1);padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px}
+.grid{display:grid;gap:16px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(2,1fr)}
+.stat .k{color:var(--t3);font-size:13px}
+.stat .v{font-size:22px;font-weight:700;margin-top:6px}
+.stat .s{color:var(--t4);font-size:12.5px;margin-top:4px}
+table{width:100%;border-collapse:collapse;background:#fff}
+.tbl{border:1px solid var(--l1);border-radius:16px;overflow:hidden;background:#fff}
+th{position:sticky;top:0;background:var(--bg2);color:var(--t3);font-weight:600;font-size:12.5px;text-align:left;padding:10px 12px;border-bottom:1px solid var(--l1);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--bg);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--bg2)}
+tr.sel td{background:var(--bluebg)!important}
+tr.dim td{color:var(--t4)}
+td.nw,.nw{white-space:nowrap}
+.in.num{width:76px;display:inline-block}
+tr.grp td{background:var(--bg2);font-weight:700;color:var(--t2);font-size:13px}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:7px;padding:3px 7px;white-space:nowrap}
+.p-blue{background:var(--bluebg);color:var(--blue3)}
+.p-gray{background:var(--bg);color:var(--t2)}
+.p-gray2{background:var(--bg);color:var(--t4)}
+.p-red{background:var(--redbg);color:var(--red2)}
+.p-org{background:var(--orgbg);color:var(--org)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--l1);background:#fff;color:var(--t3);border-radius:999px;padding:6px 12px;font-size:13px}
+.chip.on{background:var(--t1);border-color:var(--t1);color:#fff}
+.btn{border:none;border-radius:10px;padding:8px 14px;font-size:13.5px;font-weight:600;background:var(--bg);color:var(--t2);white-space:nowrap}
+.btn:hover{filter:brightness(.97)}
+.btn.pri{background:var(--blue);color:#fff}
+.btn.red{background:var(--redbg);color:var(--red2)}
+.btn.sm{padding:5px 10px;font-size:12.5px;border-radius:8px}
+.btn:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sp{flex:1}
+.in{border:1px solid var(--l2);border-radius:8px;padding:6px 9px;background:#fff;width:100%;min-width:0}
+.in:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(49,130,246,.15)}
+.in.cell{border-color:transparent;background:transparent}
+.in.cell:hover{border-color:var(--l1);background:#fff}
+.in.cell:focus{border-color:var(--blue);background:#fff}
+textarea.in{resize:vertical;line-height:1.55}
+label.f{display:block;color:var(--t3);font-size:12.5px;margin:12px 0 5px}
+.muted{color:var(--t4)}
+.small{font-size:12.5px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.dh{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px}
+.dh h3{margin:0;font-size:18px;line-height:1.35}
+.x{border:none;background:var(--bg);border-radius:8px;width:30px;height:30px;color:var(--t3);flex:0 0 auto}
+.sec h4{font-size:13px;color:var(--t2);margin:16px 0 6px}
+.sec ul{margin:0;padding-left:18px;line-height:1.65}
+.box{background:var(--bg2);border:1px solid var(--l1);border-radius:12px;padding:12px 14px;margin-top:12px;line-height:1.6}
+.err{background:var(--redbg);color:var(--red2);border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px}
+.ok{background:var(--bluebg);color:var(--blue3);border-radius:10px;padding:9px 12px;font-size:13px;margin-top:10px}
+.diff{font-size:12.5px;line-height:1.6}
+.diff del{color:var(--red2);background:var(--redbg);text-decoration:line-through;border-radius:4px;padding:0 3px}
+.diff ins{color:var(--blue3);background:var(--bluebg);text-decoration:none;border-radius:4px;padding:0 3px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--t1);color:#fff;border-radius:12px;padding:11px 18px;font-size:13.5px;z-index:50;box-shadow:0 8px 24px rgba(0,23,51,.2)}
+.toast.bad{background:var(--red2)}
+.login{height:100vh;display:flex;align-items:center;justify-content:center}
+.login .card{width:380px;text-align:center;padding:36px 32px}
+.dots{display:flex;gap:14px;justify-content:center;margin:22px 0 8px}
+.dots i{width:14px;height:14px;border-radius:99px;background:var(--l1)}
+.dots i.f{background:var(--blue)}
+.pinin{position:absolute;opacity:0;pointer-events:none}
+.chart svg{display:block;width:100%;height:auto}
+.legend{display:flex;gap:14px;color:var(--t4);font-size:12px;margin-top:6px}
+.itemed{border:1px solid var(--l1);border-radius:12px;padding:10px 12px;margin-top:10px;background:#fff}
+.itemed .bar{display:flex;gap:6px;align-items:center;margin-bottom:4px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp .box{margin-top:0}
+.empty{padding:28px;text-align:center;color:var(--t4)}
+a{color:var(--blue2)}
+</style>
+</head>
+<body>
+<div id="narrow">관리자 화면은 데스크탑 전용입니다.<br>창을 1100px 이상으로 넓히거나 컴퓨터에서 열어 주세요.</div>
+<div id="root"><div class="login"><div class="muted">불러오는 중…</div></div></div>
+<script>
+'use strict';
+// ── 앱(index.html)의 상수와 계산식을 그대로 가져와 쓴다 ──
+let K = null;
+const FAMILY = 'jiyul';
+const AUTH_KEY = 'vaxbook-auth';
+const CLIENT = 'jiyool-admin';
+
+async function loadAppConstants() {
+  const res = await fetch('index.html', { cache: 'no-store' });
+  const html = await res.text();
+  const m = html.match(/<script type="__bundler\/template">([\s\S]*?)<\/script>/);
+  if (!m) throw new Error('앱 코드를 찾지 못했어요.');
+  const tpl = JSON.parse(m[1]);
+  const a = tpl.indexOf('const DATA =');
+  const b = tpl.indexOf('class Component');
+  if (a < 0 || b < 0) throw new Error('앱 상수 위치를 찾지 못했어요.');
+  const names = ['DATA','BIRTH','BABY','SUPA_URL','SUPA_KEY','TABLE','FN_URL','V_KINDS','MAX_AUDIO','MED_UPDATED','MED_NEXT','KIND','VISITS','GROWTH','INFO_TOP','CONDITIONS','COND_PILL','INFO_MID','ASKS','URGENT','HOSPITALS','WHO_G','whoPct','STATUS_OPTS','SECTIONS','PER_ITEM','INFO_ORDER_A','INFO_ORDER_B','DAY'];
+  // eslint-disable-next-line no-new-func
+  K = new Function(tpl.slice(a, b) + '\nreturn {' + names.join(',') + '};')();
+}
+
+// ── 상태 ──
+const S = {
+  page: 'home', sel: null, toast: null,
+  rows: [], recs: {}, visits: [], log: [], backups: [], pins: [], files: [],
+  loaded: false, loadErr: '',
+  vFilter: '전체', vKind: '전체', logFilter: '전체', newVisit: null,
+  audio: {}, busy: {}, msg: {}, pin: '', pinErr: '', pinBusy: false,
+  growNew: null, cardEdit: null
+};
+
+// ── 도구 ──
+const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const DAYMS = 86400000;
+const pISO = iso => { const p = String(iso).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); };
+const todayISO = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+const toISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const dot = iso => iso ? String(iso).replace(/-/g, '.') : '';
+const fmtTs = ts => { if (!ts) return ''; const d = new Date(ts); return d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const daysOld = iso => Math.round((pISO(iso) - pISO(K.BIRTH)) / DAYMS);
+function ageAt(iso) {
+  const d = pISO(iso), bd = pISO(K.BIRTH);
+  const total = Math.round((d - bd) / DAYMS);
+  if (total <= 0) return total === 0 ? '출생일' : '';
+  let mo = (d.getFullYear() - bd.getFullYear()) * 12 + (d.getMonth() - bd.getMonth());
+  if (d.getDate() < bd.getDate()) mo--;
+  if (mo <= 0) return '생후 ' + total + '일';
+  const anchor = new Date(bd.getFullYear(), bd.getMonth() + mo, bd.getDate());
+  const days = Math.round((d - anchor) / DAYMS);
+  return mo + '개월' + (days ? ' ' + days + '일' : '');
+}
+const rec = k => { const r = S.recs[k] || {}; return { done: !!r.done, date: r.date || '', hospital: r.hospital || '', note: r.note || '', updated_at: r.updated_at || '' }; };
+const num = n => String(Math.round(n * 100) / 100);
+function toast(t, bad) { S.toast = { t, bad }; render(); clearTimeout(toast.h); toast.h = setTimeout(() => { S.toast = null; render(); }, 2600); }
+
+// ── 로그인·API (앱과 같은 세션 저장소를 쓴다) ──
+const auth = () => { try { const a = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); return a && a.refresh_token ? a : null; } catch (e) { return null; } };
+const saveAuth = a => { try { if (a) localStorage.setItem(AUTH_KEY, JSON.stringify(a)); else localStorage.removeItem(AUTH_KEY); } catch (e) {} };
+let refreshing = null;
+async function refreshAuth() {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    const a = auth();
+    if (!a) throw new Error('로그인이 필요해요');
+    const res = await fetch(K.SUPA_URL + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST', headers: { apikey: K.SUPA_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: a.refresh_token })
+    });
+    if (!res.ok) {
+      // 다른 탭(앱)이 먼저 갱신했으면 그 값을 쓴다
+      const b = auth();
+      if (b && b.refresh_token !== a.refresh_token) return;
+      if (res.status >= 400 && res.status < 500) { saveAuth(null); render(); }
+      throw new Error('인증 갱신 실패 (' + res.status + ')');
+    }
+    const j = await res.json();
+    saveAuth({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at });
+  })();
+  try { await refreshing; } finally { refreshing = null; }
+}
+async function api(path, opts, retry) {
+  opts = opts || {};
+  let a = auth();
+  if (!a) throw new Error('로그인이 필요해요');
+  if (!a.expires_at || a.expires_at * 1000 - Date.now() < 120000) { await refreshAuth(); a = auth(); }
+  const headers = Object.assign({ apikey: K.SUPA_KEY, Authorization: 'Bearer ' + a.access_token, 'x-client-info': CLIENT }, opts.headers || {});
+  const res = await fetch(K.SUPA_URL + path, Object.assign({}, opts, { headers }));
+  if (res.status === 401 && retry !== false) { await refreshAuth(); return api(path, opts, false); }
+  return res;
+}
+async function jget(path) {
+  const res = await api(path);
+  if (!res.ok) throw new Error('불러오지 못했어요 (' + res.status + ') ' + (await res.text()).slice(0, 120));
+  return res.json();
+}
+async function jsend(path, method, body, prefer) {
+  const res = await api(path, { method, headers: { 'Content-Type': 'application/json', Prefer: prefer || 'return=representation' }, body: body == null ? undefined : JSON.stringify(body) });
+  if (!res.ok) throw new Error('저장하지 못했어요 (' + res.status + ') ' + (await res.text()).slice(0, 160));
+  const t = await res.text();
+  return t ? JSON.parse(t) : null;
+}
+async function pinSubmit(pin) {
+  S.pinBusy = true; S.pinErr = ''; render();
+  try {
+    const res = await fetch(K.FN_URL + 'pin-login', { method: 'POST', headers: { apikey: K.SUPA_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.access_token) {
+      const left = typeof j.left === 'number' && j.left > 0 ? ' (' + j.left + '번 남음)' : '';
+      S.pinErr = (j.error || '로그인하지 못했어요.') + left;
+    } else {
+      saveAuth({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at });
+      loadAll();
+    }
+  } catch (e) { S.pinErr = '연결하지 못했어요. 인터넷을 확인해 주세요.'; }
+  S.pinBusy = false; S.pin = ''; render();
+}
+
+// ── 데이터 ──
+async function loadRecs() {
+  const rows = await jget('/rest/v1/vax_records?select=*&family=eq.' + FAMILY);
+  S.rows = rows;
+  S.recs = {};
+  rows.forEach(r => { S.recs[r.item_key] = r; });
+}
+async function loadVisits() { S.visits = await jget('/rest/v1/visits?select=*&family=eq.' + FAMILY + '&order=date.desc,created_at.desc'); }
+async function loadLog() { S.log = await jget('/rest/v1/admin_log?select=*&order=id.desc&limit=500'); }
+async function loadBackups() { S.backups = await jget('/rest/v1/backups?select=id,made_at,label&family=eq.' + FAMILY + '&order=id.desc'); }
+async function loadPins() { S.pins = await jget('/rest/v1/pin_attempts?select=*&order=id.desc&limit=200'); }
+async function loadFiles() {
+  const res = await api('/storage/v1/object/list/visit-audio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: FAMILY, limit: 1000, sortBy: { column: 'created_at', order: 'desc' } }) });
+  if (!res.ok) throw new Error('녹음 파일 목록을 불러오지 못했어요 (' + res.status + ')');
+  S.files = (await res.json()).filter(f => f.id);
+}
+async function loadAll() {
+  try {
+    await Promise.all([loadRecs(), loadVisits(), loadLog(), loadBackups(), loadPins(), loadFiles()]);
+    S.loaded = true; S.loadErr = '';
+  } catch (e) { S.loadErr = String(e.message || e); }
+  render();
+}
+async function setRec(key, patch, quiet) {
+  const cur = rec(key);
+  const body = Object.assign({ family: FAMILY, item_key: key, done: cur.done, date: cur.date, hospital: cur.hospital, note: cur.note }, patch, { updated_at: new Date().toISOString() });
+  delete body.updated_at_;
+  const rows = await jsend('/rest/v1/vax_records?on_conflict=family,item_key', 'POST', body, 'resolution=merge-duplicates,return=representation');
+  if (rows && rows[0]) { S.recs[key] = rows[0]; const i = S.rows.findIndex(r => r.item_key === key); if (i >= 0) S.rows[i] = rows[0]; else S.rows.push(rows[0]); }
+  loadLog().then(render).catch(() => {});
+  if (!quiet) toast('저장했어요');
+}
+async function patchVisit(id, patch) {
+  const rows = await jsend('/rest/v1/visits?id=eq.' + id, 'PATCH', Object.assign({}, patch, { updated_at: new Date().toISOString() }));
+  if (rows && rows[0]) S.visits = S.visits.map(v => v.id === id ? rows[0] : v);
+  loadLog().then(render).catch(() => {});
+  return rows && rows[0];
+}
+async function guard(key, fn) {
+  if (S.busy[key]) return;
+  S.busy[key] = true; S.msg[key] = ''; render();
+  try { await fn(); } catch (e) { S.msg[key] = String(e.message || e); toast(S.msg[key], true); }
+  S.busy[key] = false; render();
+}
+
+// ── 접종 계산 (앱 renderVals와 같은 규칙) ──
+function dueDate(months) { const p = K.BIRTH.split('-').map(Number); const d = new Date(p[0], p[1] - 1, p[2]); d.setMonth(d.getMonth() + months); return d; }
+function doseRows() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const out = [];
+  K.DATA.forEach(v => {
+    const extraN = Math.max(0, parseInt(rec(v.id + '-extra').note, 10) || 0);
+    const base = v.doses.length;
+    const defs = v.doses.concat(Array.from({ length: extraN }, (_, j) => ({ label: (base + j + 1) + '차', w: '추가 접종', extra: true })));
+    defs.forEach((dd, i) => {
+      const key = v.id + '-' + i;
+      const r = rec(key);
+      let rc = dd.extra ? null : dueDate(dd.m);
+      if (dd.after) {
+        const pr = rec(v.id + '-' + dd.after[0]);
+        if (pr.done && pr.date) {
+          const b = pISO(pr.date);
+          if (dd.after[1] === 'm') b.setMonth(b.getMonth() + dd.after[2]); else b.setDate(b.getDate() + dd.after[2]);
+          if (b > rc) rc = b;
+        }
+      }
+      let planned = null;
+      if (!r.done && r.date && /^\d{4}-\d{2}-\d{2}$/.test(r.date)) planned = pISO(r.date);
+      const due = planned || rc;
+      let status = '대기', diff = null;
+      if (r.done) status = '완료';
+      else if (due) { diff = Math.round((due - today) / DAYMS); if (diff < 0) status = '지연'; else if (diff <= 30) status = '예정'; }
+      let shown;
+      if (r.done) shown = r.date ? '접종 ' + dot(r.date) : '접종 완료';
+      else if (!due) shown = '날짜 없음';
+      else shown = (planned ? '예정 ' : '권장 ') + dot(toISO(due)) + (diff < 0 ? ' · ' + Math.abs(diff) + '일 지남' : diff === 0 ? ' · 오늘' : ' · D-' + diff);
+      out.push({ v, i, dd, key, r, due, status, shown, diff, extra: !!dd.extra, last: i === defs.length - 1, extraN });
+    });
+  });
+  return out;
+}
+function nextDose() {
+  const list = doseRows().filter(d => !d.r.done && d.due && !d.v.optional || (!d.r.done && d.r.date));
+  list.sort((a, b) => a.due - b.due);
+  const first = list.find(d => d.diff != null && d.diff >= -60);
+  if (!first) return null;
+  const same = list.filter(d => d.due && +d.due === +first.due);
+  return { date: toISO(first.due), diff: first.diff, names: same.map(d => d.v.abbr + ' ' + d.dd.label), planned: !!first.r.date };
+}
+
+// ── 성장 ──
+function growthAll() {
+  const rows = K.GROWTH.map(g => Object.assign({ locked: true }, g));
+  Object.keys(S.recs).forEach(k => {
+    if (k.indexOf('grow-') !== 0) return;
+    const r = S.recs[k];
+    if (!r || !r.done || !r.date) return;
+    let v = {};
+    try { v = JSON.parse(r.note || '{}') || {}; } catch (e) {}
+    rows.push({ key: k, date: r.date, w: v.w, h: v.h, hc: v.hc, place: r.hospital || '', updated_at: r.updated_at });
+  });
+  return rows.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : (a.locked ? 1 : -1));
+}
+function pctOf(f, g) {
+  const pf = { w: 'pw', h: 'ph', hc: 'phc' }[f];
+  if (g[pf] != null && g[pf] !== '') return Number(g[pf]);
+  if (g[f] == null) return null;
+  const p = K.whoPct(f, daysOld(g.date) / 30.4375, g[f]);
+  return p == null ? null : Math.round(p);
+}
+const ZP = { 5: -1.6449, 10: -1.2816, 25: -0.6745, 50: 0, 75: 0.6745, 90: 1.2816, 95: 1.6449 };
+function whoVal(f, mo, p) {
+  const T = K.WHO_G[f];
+  const i = Math.min(Math.floor(mo), T.M.length - 2), fr = mo - i;
+  const at = A => A[i] + (A[i + 1] - A[i]) * fr;
+  const L = T.L ? at(T.L) : 1, M = at(T.M), Sx = at(T.S), z = ZP[p];
+  return Math.abs(L) < 1e-9 ? M * Math.exp(Sx * z) : M * Math.pow(1 + L * Sx * z, 1 / L);
+}
+
+// ── 진료 목록 (원래 기록 + 앱에서 추가한 기록) ──
+const hidKey = d => 'visit-hide-' + d;
+function allVisits() {
+  const base = K.VISITS.map(v => ({ src: 'base', id: 'b-' + v.date, date: v.date, kind: v.kind, title: v.title, hospital: v.hospital, summary: v.summary, sections: v.sections || [], links: v.links || [], hidden: rec(hidKey(v.date)).done, hiddenAt: rec(hidKey(v.date)).date, v }));
+  const db = S.visits.map(x => { const s = x.summary || {}; return { src: 'db', id: x.id, date: x.date, kind: x.kind, title: x.title || s.title || (x.kind + ' 기록'), hospital: x.hospital, summary: s.summary || '', sections: s.sections || [], links: [], hidden: !!x.deleted_at, hiddenAt: x.deleted_at, x }; });
+  return base.concat(db).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+}
+const STATUS_TXT = { new: ['녹음 전', 'p-gray2'], uploaded: ['올림', 'p-gray'], transcribing: ['받아쓰는 중', 'p-org'], summarizing: ['요약 중', 'p-org'], done: ['정리 완료', 'p-blue'], error: ['실패', 'p-red'] };
+const inProgress = x => /^(uploaded|transcribing|summarizing)$/.test(x.status || '');
+function secText(sections) { return (sections || []).map(s => '## ' + s.h + '\n' + (s.items || []).map(i => '- ' + i).join('\n')).join('\n\n'); }
+function parseSecText(txt) {
+  const out = []; let cur = null;
+  String(txt || '').split('\n').forEach(line => {
+    const l = line.trim();
+    if (!l) return;
+    if (/^#{1,3}\s*/.test(l)) { cur = { h: l.replace(/^#{1,3}\s*/, ''), items: [] }; out.push(cur); return; }
+    if (!cur) { cur = { h: '내용', items: [] }; out.push(cur); }
+    cur.items.push(l.replace(/^[-*·]\s*/, ''));
+  });
+  return out;
+}
+
+// ── 로그인 시도 상태 ──
+function lockState() {
+  const now = Date.now();
+  const fails = S.pins.filter(p => !p.ok);
+  const f15 = {};
+  fails.filter(p => now - new Date(p.at) < 15 * 60e3).forEach(p => { f15[p.ip] = (f15[p.ip] || 0) + 1; });
+  const lockedIps = Object.keys(f15).filter(ip => f15[ip] >= 5);
+  const all60 = fails.filter(p => now - new Date(p.at) < 60 * 60e3).length;
+  const day = fails.filter(p => now - new Date(p.at) < 24 * 3600e3).length;
+  return { lockedIps, all60, globalLock: all60 >= 30, day, locked: lockedIps.length > 0 || all60 >= 30 };
+}
+
+// ── 변경 이력 표시 ──
+function keyLabel(l) {
+  const k = l.row_key || '';
+  if (l.tbl === 'visits') { const r = l.new_row || l.old_row || {}; return '진료 · ' + dot(r.date) + ' ' + (r.title || (r.summary && r.summary.title) || ''); }
+  let m;
+  if ((m = k.match(/^visit-hide-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 숨김 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
+  if ((m = k.match(/^info-(.+)$/))) return '기본정보 · ' + ((K.SECTIONS[m[1]] || {}).title || m[1]);
+  if ((m = k.match(/^ask-(.+)$/))) return '물어볼 것 체크 · ' + askTitle(m[1]);
+  if (/^grow-/.test(k)) { const r = l.new_row || l.old_row || {}; return '계측 · ' + dot(r.date); }
+  if ((m = k.match(/^([a-z]+)-extra$/))) { const v = K.DATA.find(x => x.id === m[1]); return '접종 · ' + (v ? v.abbr : m[1]) + ' 추가 차수'; }
+  if ((m = k.match(/^([a-z]+)-(\d+)$/))) { const v = K.DATA.find(x => x.id === m[1]); return '접종 · ' + (v ? v.abbr : m[1]) + ' ' + (Number(m[2]) + 1) + '차'; }
+  return k;
+}
+function logGroup(l) {
+  const k = l.row_key || '';
+  if (l.tbl === 'visits' || /^visit-hide-/.test(k)) return '진료';
+  if (/^info-|^ask-/.test(k)) return '기본정보';
+  if (/^grow-/.test(k)) return '계측';
+  return '접종';
+}
+function askTitle(id) {
+  const r = S.recs['info-asks'];
+  let rows = K.ASKS;
+  if (r && r.done && r.note) { try { const v = JSON.parse(r.note); if (Array.isArray(v)) rows = v; } catch (e) {} }
+  const a = rows.find(x => x.id === id) || K.ASKS.find(x => x.id === id);
+  return a ? a.q : id;
+}
+const ACTOR = { admin: '관리자 화면', authenticated: '가족 기기', anon: '로그인 없이 (공개 키)', service_role: '서버 자동 처리', postgres: 'Claude·관리 작업' };
+const OP = { INSERT: '추가', UPDATE: '변경', DELETE: '삭제' };
+const SKIP_F = ['updated_at', 'family', 'item_key', 'id', 'created_at'];
+function shortVal(v) { if (v == null || v === '') return '(빈 값)'; const s = typeof v === 'string' ? v : JSON.stringify(v); return s.length > 140 ? s.slice(0, 140) + '…' : s; }
+function changes(l) {
+  const o = l.old_row || {}, n = l.new_row || {};
+  const keys = Array.from(new Set(Object.keys(o).concat(Object.keys(n)))).filter(k => SKIP_F.indexOf(k) < 0);
+  return keys.filter(k => JSON.stringify(o[k]) !== JSON.stringify(n[k])).map(k => ({ k, o: o[k], n: n[k] }));
+}
+const FNAME = { done: '완료', date: '날짜', hospital: '병원·장소', note: '메모·내용', title: '제목', kind: '종류', status: '처리 상태', transcript: '받아쓰기', summary: '요약', audio_path: '녹음 파일', audio_mime: '파일 형식', error: '오류', deleted_at: '숨김' };
+
+// ═════════════ 화면 ═════════════
+const PAGES = [
+  ['home', '개요'], ['visits', '진료 기록'], ['vax', '접종 기록'], ['grow', '성장 계측'], ['cards', '기본정보 카드'], ['log', '변경 이력'], ['sys', '보안·백업']
+];
+function render() {
+  const root = document.getElementById('root');
+  const act = document.activeElement;
+  const focusId = act && act.id;
+  const selStart = act && typeof act.selectionStart === 'number' ? act.selectionStart : null;
+  const scrollC = (root.querySelector('.content') || {}).scrollTop || 0;
+  const scrollD = (root.querySelector('.detail') || {}).scrollTop || 0;
+  if (!K) return;
+  // 저장하지 않고 고치던 칸은 다시 그려도 남긴다 (같은 항목을 보고 있을 때만)
+  const dirty = {};
+  if (render.lastSel === S.sel) root.querySelectorAll('input[id],textarea[id]').forEach(el => { if (el.id !== 'pinin' && el.type !== 'file' && el.type !== 'checkbox' && el.value !== el.defaultValue) dirty[el.id] = el.value; });
+  render.lastSel = S.sel;
+  let html;
+  if (!auth()) html = loginView();
+  else {
+    const issues = S.visits.filter(x => x.status === 'error' && !x.deleted_at).length + (lockState().locked ? 1 : 0);
+    const det = S.loaded ? detailView() : '';
+    html = '<div class="app"><aside class="side"><div class="brand"><img src="apple-touch-icon.png" alt=""><div><b>지율이 수첩</b><small>관리자 화면</small></div></div><nav class="nav">' +
+      PAGES.map(([id, t]) => '<button data-act="page" data-v="' + id + '" class="' + (S.page === id ? 'on' : '') + '"><span>' + t + '</span>' + (id === 'home' && issues ? '<span class="cnt">' + issues + '</span>' : '') + '</button>').join('') +
+      '</nav><div class="foot"><a href="./">앱 열기</a> · <a href="#" data-act="reload">새로 불러오기</a><br><a href="#" data-act="logout">이 기기에서 잠그기</a><br><span>앱 코드 기준 ' + E(dot(K.MED_UPDATED)) + '</span></div></aside>' +
+      '<main class="main' + (det ? ' withd' : '') + '"><section class="content">' + (S.loadErr ? '<div class="err">' + E(S.loadErr) + '</div>' : '') + (S.loaded ? pageView() : '<div class="empty">불러오는 중…</div>') + '</section>' + (det ? '<aside class="detail">' + det + '</aside>' : '') + '</main></div>';
+  }
+  if (S.toast) html += '<div class="toast' + (S.toast.bad ? ' bad' : '') + '">' + E(S.toast.t) + '</div>';
+  root.innerHTML = html;
+  Object.keys(dirty).forEach(id => { const el = document.getElementById(id); if (el) el.value = dirty[id]; });
+  const c = root.querySelector('.content'); if (c) c.scrollTop = scrollC;
+  const d = root.querySelector('.detail'); if (d) d.scrollTop = scrollD;
+  if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); if (selStart != null && el.setSelectionRange) try { el.setSelectionRange(selStart, selStart); } catch (e) {} } }
+  if (!auth()) { const p = document.getElementById('pinin'); if (p) p.focus(); }
+  root.querySelectorAll('[data-audio]').forEach(a => { if (!a.src && S.audio[a.dataset.audio]) a.src = S.audio[a.dataset.audio]; });
+}
+function loginView() {
+  return '<div class="login"><div class="card"><img src="apple-touch-icon.png" alt="" style="width:56px;height:56px;border-radius:14px"><h1 style="font-size:20px;margin:14px 0 4px">지율이 수첩 관리</h1><div class="muted">앱과 같은 비밀번호 4자리를 입력해 주세요</div>' +
+    '<input id="pinin" class="pinin" inputmode="numeric" maxlength="4" autocomplete="off" value="' + E(S.pin) + '"' + (S.pinBusy ? ' disabled' : '') + '>' +
+    '<div class="dots" data-act="focuspin">' + [0, 1, 2, 3].map(i => '<i class="' + (i < S.pin.length ? 'f' : '') + '"></i>').join('') + '</div>' +
+    '<div class="small ' + (S.pinErr ? '' : 'muted') + '" style="min-height:20px;color:' + (S.pinErr ? 'var(--red2)' : '') + '">' + E(S.pinBusy ? '확인 중…' : S.pinErr) + '</div></div></div>';
+}
+function head(t, sub, right) { return '<div class="head"><div><h1>' + t + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div><div class="row">' + (right || '') + '</div></div>'; }
+function pageView() {
+  return ({ home: homeView, visits: visitsView, vax: vaxView, grow: growView, cards: cardsView, log: logView, sys: sysView }[S.page] || homeView)();
+}
+function pill(t, c) { return '<span class="pill ' + c + '">' + E(t) + '</span>'; }
+
+// ── 개요 ──
+function homeView() {
+  const nd = nextDose();
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const mdiff = Math.round((pISO(K.MED_NEXT.date) - today) / DAYMS);
+  const err = S.visits.filter(x => x.status === 'error' && !x.deleted_at);
+  const prog = S.visits.filter(x => inProgress(x) && !x.deleted_at);
+  const hidden = allVisits().filter(v => v.hidden);
+  const ls = lockState();
+  const todo = [];
+  err.forEach(x => todo.push('<tr class="click" data-act="goto" data-p="visits" data-id="' + x.id + '"><td>' + pill('실패', 'p-red') + '</td><td>' + E(dot(x.date) + ' ' + (x.title || x.kind)) + '</td><td class="muted small">' + E(x.error || '') + '</td></tr>'));
+  prog.forEach(x => todo.push('<tr class="click" data-act="goto" data-p="visits" data-id="' + x.id + '"><td>' + pill(STATUS_TXT[x.status][0], 'p-org') + '</td><td>' + E(dot(x.date) + ' ' + (x.title || x.kind)) + '</td><td class="muted small">진행 중</td></tr>'));
+  if (ls.locked) todo.push('<tr class="click" data-act="page" data-v="sys"><td>' + pill('잠김', 'p-red') + '</td><td>로그인이 잠겨 있어요</td><td class="muted small">' + (ls.globalLock ? '1시간 실패 ' + ls.all60 + '회' : '잠긴 곳 ' + ls.lockedIps.length + '곳') + '</td></tr>');
+  if (hidden.length) todo.push('<tr class="click" data-act="goto" data-p="visits" data-f="숨긴 것"><td>' + pill('숨김', 'p-gray') + '</td><td>숨긴 진료 기록 ' + hidden.length + '건</td><td class="muted small">되돌리려면 진료 기록에서 선택</td></tr>');
+  const recent = S.log.slice(0, 10);
+  return head('개요', '오늘 ' + dot(todayISO()) + ' · 지율이 ' + ageAt(todayISO()) + ' (생후 ' + daysOld(todayISO()) + '일)') +
+    '<div class="grid g4">' +
+    '<div class="card stat"><div class="k">다음 접종</div><div class="v">' + (nd ? E(dot(nd.date)) : '-') + '</div><div class="s">' + (nd ? (nd.diff === 0 ? '오늘' : nd.diff < 0 ? Math.abs(nd.diff) + '일 지남' : 'D-' + nd.diff) + ' · ' + E(nd.names.join(', ')) : '') + '</div></div>' +
+    '<div class="card stat"><div class="k">다음 진료 (앱 상수)</div><div class="v">' + E(dot(K.MED_NEXT.date)) + '</div><div class="s">' + (mdiff >= 0 ? 'D-' + mdiff + ' · ' : '지남 · ') + E(K.MED_NEXT.title) + '</div></div>' +
+    '<div class="card stat"><div class="k">진료 기록</div><div class="v">' + allVisits().filter(v => !v.hidden).length + '건</div><div class="s">앱에서 추가 ' + S.visits.filter(x => !x.deleted_at).length + ' · 숨김 ' + hidden.length + '</div></div>' +
+    '<div class="card stat"><div class="k">로그인</div><div class="v" style="color:' + (ls.locked ? 'var(--red2)' : '') + '">' + (ls.locked ? '잠김' : '정상') + '</div><div class="s">최근 24시간 실패 ' + ls.day + '회</div></div>' +
+    '</div>' +
+    '<div class="card"><h2>확인이 필요한 일</h2>' + (todo.length ? '<table>' + todo.join('') + '</table>' : '<div class="muted">지금은 없어요.</div>') + '</div>' +
+    '<div class="card"><h2>최근 변경</h2>' + (recent.length ? '<table><tr><th>시각</th><th>대상</th><th>동작</th><th>누가</th></tr>' + recent.map(l => '<tr class="click" data-act="goto" data-p="log" data-id="' + l.id + '"><td class="small muted nw">' + fmtTs(l.at) + '</td><td>' + E(keyLabel(l)) + '</td><td>' + OP[l.op] + '</td><td class="small muted">' + E(ACTOR[l.actor] || l.actor) + '</td></tr>').join('') + '</table>' : '<div class="muted">변경 이력은 2026-12-12부터 쌓입니다. 아직 기록이 없어요.</div>') + '</div>';
+}
+
+// ── 진료 기록 ──
+function visitsView() {
+  const all = allVisits();
+  const list = all.filter(v => (S.vFilter === '전체' || (S.vFilter === '보이는 것' ? !v.hidden : v.hidden)) && (S.vKind === '전체' || v.kind === S.vKind));
+  const chips = (arr, cur, act) => '<div class="chips">' + arr.map(t => '<button class="chip' + (cur === t ? ' on' : '') + '" data-act="' + act + '" data-v="' + t + '">' + t + '</button>').join('') + '</div>';
+  return head('진료 기록', '원래 기록(앱 코드) ' + K.VISITS.length + '건 · 앱에서 추가 ' + S.visits.length + '건. 숨긴 기록은 앱 목록에서만 빠져 있어요.', '<button class="btn pri" data-act="newvisit">새 진료 기록</button>') +
+    '<div class="row" style="margin-bottom:12px">' + chips(['전체', '보이는 것', '숨긴 것'], S.vFilter, 'vfilter') + '<span class="sp"></span>' + chips(['전체', '검진', '접종', '진료', '출생'], S.vKind, 'vkind') + '</div>' +
+    '<div class="tbl"><table><tr><th>날짜</th><th>월령</th><th>종류</th><th>제목</th><th>병원</th><th>출처</th><th>상태</th></tr>' +
+    (list.length ? list.map(v => {
+      const st = v.src === 'db' ? STATUS_TXT[v.x.status] || [v.x.status, 'p-gray'] : null;
+      return '<tr class="click' + (S.sel === 'v:' + v.id ? ' sel' : '') + (v.hidden ? ' dim' : '') + '" data-act="sel" data-v="v:' + v.id + '"><td class="nw">' + E(dot(v.date)) + '</td><td class="small muted nw">' + E(ageAt(v.date)) + '</td><td class="nw">' + E(v.kind) + '</td><td>' + E(v.title) + '</td><td class="small">' + E(v.hospital) + '</td><td class="small muted nw">' + (v.src === 'db' ? '앱에서 추가' : '원래 기록') + '</td><td class="nw">' + (v.hidden ? pill('숨김', 'p-gray') + ' ' : '') + (st ? pill(st[0], st[1]) : '') + '</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="empty">해당하는 기록이 없어요.</td></tr>') + '</table></div>';
+}
+function visitDetail(id) {
+  if (id === 'new') return newVisitDetail();
+  const v = allVisits().find(x => x.id === id);
+  if (!v) return '';
+  const close = '<button class="x" data-act="close">✕</button>';
+  if (v.src === 'base') {
+    return '<div class="dh"><div><div class="muted small">' + E(dot(v.date) + ' · ' + ageAt(v.date) + ' · ' + v.kind) + '</div><h3>' + E(v.title) + '</h3><div class="muted small">' + E(v.hospital) + '</div></div>' + close + '</div>' +
+      '<div class="row" style="margin-top:12px">' + (v.hidden ? pill('앱 목록에서 숨김 · ' + dot(v.hiddenAt), 'p-gray') + '<span class="sp"></span><button class="btn pri" data-act="unhidebase" data-v="' + v.date + '">되돌리기</button>' : '<span class="muted small">앱에 보이는 중</span><span class="sp"></span><button class="btn" data-act="hidebase" data-v="' + v.date + '">앱 목록에서 숨기기</button>') + '</div>' +
+      '<div class="box">' + E(v.summary) + '</div>' +
+      '<div class="sec">' + v.sections.map(s => '<h4>' + E(s.h) + '</h4><ul>' + s.items.map(i => '<li>' + E(i) + '</li>').join('') + '</ul>').join('') + '</div>' +
+      (v.links.length ? '<div class="row" style="margin-top:14px">' + v.links.map(l => '<a class="btn sm" href="' + E(l.url) + '" target="_blank" rel="noopener">' + E(l.label) + '</a>').join('') + '</div>' : '') +
+      '<p class="muted small" style="margin-top:18px">원래 기록은 앱 코드(VISITS 상수)에 있어 여기서 내용을 고칠 수 없어요. 내용을 바꾸려면 노션 진료 기록을 고친 뒤 Claude에게 앱 갱신을 요청해 주세요.</p>';
+  }
+  const x = v.x, s = x.summary || {}, key = 'v' + x.id;
+  const st = STATUS_TXT[x.status] || [x.status, 'p-gray'];
+  const sel = (n, cur, opts) => '<select id="' + n + '" class="in">' + opts.map(o => '<option' + (o === cur ? ' selected' : '') + '>' + E(o) + '</option>').join('') + '</select>';
+  return '<div class="dh"><div><div class="muted small">' + E(ageAt(x.date)) + ' · 앱에서 추가 · ' + fmtTs(x.created_at) + '</div><h3>' + E(v.title) + '</h3></div>' + close + '</div>' +
+    '<div class="row" style="margin-top:8px">' + pill(st[0], st[1]) + (x.deleted_at ? pill('숨김 · ' + fmtTs(x.deleted_at), 'p-gray') : '') + '<span class="sp"></span>' +
+    (x.deleted_at ? '<button class="btn pri" data-act="unhidedb" data-v="' + x.id + '">되돌리기</button>' : '<button class="btn" data-act="hidedb" data-v="' + x.id + '">앱 목록에서 숨기기</button>') + '</div>' +
+    (x.error ? '<div class="err">' + E(x.error) + '</div>' : '') +
+    (S.msg[key] ? '<div class="err">' + E(S.msg[key]) + '</div>' : '') +
+    '<label class="f">녹음</label>' +
+    (x.audio_path ? (S.audio[x.id] ? '<audio controls style="width:100%" data-audio="' + x.id + '"></audio>' : '<button class="btn" data-act="listen" data-v="' + x.id + '">녹음 열기</button>') + '<div class="muted small mono" style="margin-top:4px">' + E(x.audio_path) + '</div>' : '<div class="muted small">녹음이 없어요.</div>') +
+    '<div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">' + (x.audio_path ? '녹음 파일 바꾸기' : '녹음 파일 올리기') + '<input type="file" accept="audio/*,video/mp4" data-act="upaudio" data-v="' + x.id + '" style="display:none"></label>' +
+    '<button class="btn sm" data-act="proc" data-stage="transcribe" data-v="' + x.id + '"' + (!x.audio_path || inProgress(x) || S.busy[key] ? ' disabled' : '') + '>다시 받아쓰기·요약</button>' +
+    '<button class="btn sm" data-act="proc" data-stage="summarize" data-v="' + x.id + '"' + (!x.transcript || inProgress(x) || S.busy[key] ? ' disabled' : '') + '>요약만 다시</button></div>' +
+    '<div class="grid g2" style="gap:10px"><div><label class="f">날짜</label><input id="ve-date" type="date" class="in" value="' + E(x.date) + '"></div><div><label class="f">종류</label>' + sel('ve-kind', x.kind, K.V_KINDS) + '</div></div>' +
+    '<label class="f">제목</label><input id="ve-title" class="in" value="' + E(x.title || s.title || '') + '">' +
+    '<label class="f">병원</label><input id="ve-hosp" class="in" value="' + E(x.hospital) + '">' +
+    '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="ve-sum" class="in" rows="3">' + E(s.summary || '') + '</textarea>' +
+    '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="ve-sec" class="in" rows="10">' + E(secText(s.sections)) + '</textarea>' +
+    '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="savevisit" data-v="' + x.id + '"' + (S.busy[key] ? ' disabled' : '') + '>저장</button></div>' +
+    '<label class="f">받아쓰기 전문' + (x.transcript ? ' (' + x.transcript.length.toLocaleString() + '자)' : '') + '</label><textarea id="ve-tr" class="in" rows="8">' + E(x.transcript || '') + '</textarea>' +
+    '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="savetr" data-v="' + x.id + '">받아쓰기 저장</button><span class="muted small">고친 뒤 "요약만 다시"를 누르면 고친 글로 다시 요약해요.</span></div>' +
+    '<div class="card" style="margin-top:22px;border-color:#FFD4D6"><h2 style="color:var(--red2)">완전 삭제</h2><div class="muted small" style="margin-bottom:10px">기록과 녹음 파일을 서버에서 지웁니다. 변경 이력에는 기록 내용이 남지만 녹음 파일은 되살릴 수 없어요.</div><button class="btn red" data-act="purge" data-v="' + x.id + '">완전 삭제</button></div>';
+}
+function newVisitDetail() {
+  const f = S.newVisit || {};
+  return '<div class="dh"><h3>새 진료 기록</h3><button class="x" data-act="close">✕</button></div>' +
+    '<p class="muted small">녹음 파일(m4a, mp3, webm, wav, 25MB 이하)을 함께 올리면 받아쓰기와 요약을 바로 시작해요. 지난 진료 녹취를 올릴 때 쓰면 됩니다.</p>' +
+    '<div class="grid g2" style="gap:10px"><div><label class="f">날짜</label><input id="nv-date" type="date" class="in" value="' + E(f.date || todayISO()) + '"></div><div><label class="f">종류</label><select id="nv-kind" class="in">' + K.V_KINDS.map(o => '<option>' + o + '</option>').join('') + '</select></div></div>' +
+    '<label class="f">제목 (비우면 요약에서 정함)</label><input id="nv-title" class="in">' +
+    '<label class="f">병원</label><input id="nv-hosp" class="in" list="hosplist"><datalist id="hosplist">' + K.HOSPITALS.map(h => '<option value="' + E(h.name) + '">').join('') + '</datalist>' +
+    '<label class="f">녹음 파일 (선택)</label><input id="nv-file" type="file" accept="audio/*,video/mp4" class="in">' +
+    (S.msg.nv ? '<div class="err">' + E(S.msg.nv) + '</div>' : '') +
+    '<div class="row" style="margin-top:14px"><button class="btn pri" data-act="createvisit"' + (S.busy.nv ? ' disabled' : '') + '>' + (S.busy.nv ? '만드는 중…' : '만들기') + '</button></div>';
+}
+
+// ── 접종 기록 ──
+function vaxView() {
+  const rows = doseRows();
+  const pc = { 완료: 'p-blue', 지연: 'p-red', 예정: 'p-gray', 대기: 'p-gray2' };
+  let html = head('접종 기록', '앱 접종 탭과 같은 계산입니다. 칸을 고치고 다른 곳을 누르면 바로 저장돼요. 날짜를 넣고 완료를 끄면 앱에 "예정"으로 보여요.') +
+    '<div class="tbl"><table><tr><th style="width:120px">차수</th><th style="width:150px">권장 시기</th><th style="width:200px">앱 표시</th><th style="width:60px">완료</th><th style="width:150px">날짜</th><th>병원</th><th>메모</th><th style="width:110px">고친 때</th></tr>';
+  K.DATA.forEach(v => {
+    const ds = rows.filter(r => r.v.id === v.id);
+    const extraN = ds[0].extraN;
+    html += '<tr class="grp"><td colspan="8"><div class="row"><span>' + E(v.name) + (v.optional ? ' <span class="muted small">(선택)</span>' : '') + '</span><span class="sp"></span><span class="muted small" style="font-weight:500">추가 접종 ' + extraN + '회</span><button class="btn sm" data-act="extra" data-v="' + v.id + '" data-d="1">추가</button>' + (extraN ? '<button class="btn sm" data-act="extra" data-v="' + v.id + '" data-d="-1">마지막 추가 빼기</button>' : '') + '</div></td></tr>';
+    ds.forEach(d => {
+      const id = d.key;
+      html += '<tr><td>' + E(d.dd.label) + (d.extra ? ' <span class="muted small">추가</span>' : '') + '</td><td class="small muted">' + E(d.dd.w) + '</td><td>' + pill(d.status, pc[d.status]) + ' <span class="small">' + E(d.shown) + '</span></td>' +
+        '<td><input type="checkbox" data-act="vxdone" data-k="' + id + '"' + (d.r.done ? ' checked' : '') + '></td>' +
+        '<td><input id="vx-d-' + id + '" type="date" class="in cell" data-act="vx" data-k="' + id + '" data-f="date" value="' + E(d.r.date) + '"></td>' +
+        '<td><input id="vx-h-' + id + '" class="in cell" data-act="vx" data-k="' + id + '" data-f="hospital" list="hosplist2" value="' + E(d.r.hospital) + '"></td>' +
+        '<td><input id="vx-n-' + id + '" class="in cell" data-act="vx" data-k="' + id + '" data-f="note" value="' + E(d.r.note) + '"></td>' +
+        '<td class="small muted">' + (d.r.updated_at ? fmtTs(d.r.updated_at) : '') + '</td></tr>';
+    });
+  });
+  return html + '</table></div><datalist id="hosplist2">' + K.HOSPITALS.map(h => '<option value="' + E(h.name) + '">').join('') + '</datalist>';
+}
+
+// ── 성장 계측 ──
+const GF = [['w', '몸무게', 'kg', 1, 25], ['h', '키', 'cm', 30, 120], ['hc', '머리둘레', 'cm', 20, 60]];
+function chartSvg(f, label, unit, pts) {
+  const W = 360, H = 240, L = 36, R = 10, T = 12, B = 26;
+  const maxMo = Math.max(7, Math.ceil(Math.max.apply(null, pts.map(p => p.mo).concat([daysOld(todayISO()) / 30.4375])) + 1));
+  const lo = whoVal(f, 0, 5) * 0.95, hi = whoVal(f, maxMo, 95) * 1.03;
+  const x = mo => L + (W - L - R) * mo / maxMo, y = val => T + (H - T - B) * (1 - (val - lo) / (hi - lo));
+  let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + E(label) + ' 성장 곡선">';
+  const step = (hi - lo) > 30 ? 10 : (hi - lo) > 12 ? 2 : 1;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#F2F4F6"/><text x="' + (L - 6) + '" y="' + (y(v) + 3.5) + '" font-size="9.5" text-anchor="end" fill="#8B95A1">' + v + '</text>';
+  for (let m = 0; m <= maxMo; m++) s += '<text x="' + x(m) + '" y="' + (H - 9) + '" font-size="9.5" text-anchor="middle" fill="#8B95A1">' + m + '</text>';
+  [5, 10, 25, 50, 75, 90, 95].forEach(p => {
+    let d = '';
+    for (let i = 0; i <= maxMo * 4; i++) { const mo = i / 4; d += (i ? 'L' : 'M') + x(mo).toFixed(1) + ' ' + y(whoVal(f, mo, p)).toFixed(1); }
+    s += '<path d="' + d + '" fill="none" stroke="' + (p === 50 ? '#90C2FF' : '#D1D6DB') + '" stroke-width="' + (p === 50 ? 1.6 : 1) + '"' + (p === 5 || p === 95 ? ' stroke-dasharray="3 3"' : '') + '/>';
+    s += '<text x="' + (W - R - 2) + '" y="' + (y(whoVal(f, maxMo, p)) - 2) + '" font-size="8.5" text-anchor="end" fill="#B0B8C1">' + p + '</text>';
+  });
+  const sorted = pts.slice().sort((a, b) => a.mo - b.mo);
+  if (sorted.length > 1) s += '<path d="' + sorted.map((p, i) => (i ? 'L' : 'M') + x(p.mo).toFixed(1) + ' ' + y(p.v).toFixed(1)).join('') + '" fill="none" stroke="#3182F6" stroke-width="1.4" opacity=".5"/>';
+  sorted.forEach(p => { s += '<circle cx="' + x(p.mo) + '" cy="' + y(p.v) + '" r="4" fill="#3182F6" stroke="#fff" stroke-width="1.5"><title>' + dot(p.date) + ' · ' + num(p.v) + ' ' + unit + (p.p != null ? ' (' + p.p + ')' : '') + '</title></circle>'; });
+  return s + '</svg>';
+}
+function growView() {
+  const rows = growthAll();
+  const charts = GF.map(([f, label, unit]) => {
+    const pts = rows.filter(g => g[f] != null && g[f] !== '').map(g => ({ mo: daysOld(g.date) / 30.4375, v: Number(g[f]), date: g.date, p: pctOf(f, g) }));
+    const last = pts.slice().sort((a, b) => a.date < b.date ? 1 : -1)[0];
+    return '<div class="card chart"><div class="row"><h2 style="margin:0">' + label + '</h2><span class="sp"></span>' + (last ? '<span class="small"><b>' + num(last.v) + ' ' + unit + '</b> <span class="muted">(' + (last.p != null ? last.p + '백분위' : '-') + ') · ' + dot(last.date) + '</span></span>' : '') + '</div>' + chartSvg(f, label, unit, pts) + '<div class="legend"><span>가로: 월령(개월)</span><span>회색: WHO 여아 5·10·25·50·75·90·95백분위</span></div></div>';
+  }).join('');
+  const ng = S.growNew;
+  const pctTxt = (f, g) => { const p = pctOf(f, g); return p == null ? '' : ' <span class="muted small">(' + p + ')</span>'; };
+  let t = '<div class="tbl"><table><tr><th>측정일</th><th>월령</th><th>장소</th><th>몸무게 kg</th><th>키 cm</th><th>머리둘레 cm</th><th>출처</th><th></th></tr>';
+  if (ng) t += '<tr style="background:var(--bluebg)"><td><input id="gn-date" type="date" class="in" value="' + E(ng.date || todayISO()) + '"></td><td></td><td><input id="gn-place" class="in" placeholder="예: 집"></td><td><input id="gn-w" class="in" inputmode="decimal"></td><td><input id="gn-h" class="in" inputmode="decimal"></td><td><input id="gn-hc" class="in" inputmode="decimal"></td><td></td><td class="row"><button class="btn sm pri" data-act="growsave">저장</button><button class="btn sm" data-act="growcancel">취소</button></td></tr>';
+  rows.forEach(g => {
+    if (g.locked) {
+      t += '<tr class="dim"><td class="nw">' + dot(g.date) + '</td><td class="small nw">' + E(ageAt(g.date)) + '</td><td>' + E(g.place) + '</td><td>' + (g.w ? num(g.w) + pctTxt('w', g) : '') + '</td><td>' + (g.h ? num(g.h) + pctTxt('h', g) : '') + '</td><td>' + (g.hc ? num(g.hc) + pctTxt('hc', g) : '') + '</td><td class="small">병원 실측 (고칠 수 없음)</td><td></td></tr>';
+    } else {
+      const k = g.key;
+      const cell = (f) => '<input id="gr-' + f + '-' + k + '" class="in cell num" data-act="gr" data-k="' + k + '" data-f="' + f + '" value="' + (g[f] != null ? E(num(g[f])) : '') + '" inputmode="decimal">';
+      t += '<tr><td><input id="gr-date-' + k + '" type="date" class="in cell" data-act="gr" data-k="' + k + '" data-f="date" value="' + E(g.date) + '"></td><td class="small muted nw">' + E(ageAt(g.date)) + '</td><td><input id="gr-place-' + k + '" class="in cell" data-act="gr" data-k="' + k + '" data-f="place" value="' + E(g.place) + '"></td><td>' + cell('w') + pctTxt('w', g) + '</td><td>' + cell('h') + pctTxt('h', g) + '</td><td>' + cell('hc') + pctTxt('hc', g) + '</td><td class="small muted">직접 입력 · ' + fmtTs(g.updated_at) + '</td><td><button class="btn sm red" data-act="growdel" data-k="' + k + '">지우기</button></td></tr>';
+    }
+  });
+  t += '</table></div>';
+  return head('성장 계측', '앱에는 최근 값만 보이지만 여기서는 모든 기록을 보고 고칩니다. 괄호 안은 백분위(병원 결과지 값이 있으면 그 값).', ng ? '' : '<button class="btn pri" data-act="grownew">계측 추가</button>') +
+    '<div class="grid g3">' + charts + '</div>' + t;
+}
+
+// ── 기본정보 카드 ──
+const CARD_IDS = () => K.INFO_ORDER_A.concat(K.INFO_ORDER_B);
+function cardOwn(id) { const r = S.recs['info-' + id]; if (r && r.done && r.note) { try { const v = JSON.parse(r.note); if (Array.isArray(v)) return v; } catch (e) {} } return null; }
+const rowText = (S0, r) => S0.fields.map(f => { const v = r[f.f]; return Array.isArray(v) ? v.join(' / ') : (v || ''); }).filter(Boolean).join(' · ');
+function cardsView() {
+  const ids = CARD_IDS();
+  return head('기본정보 카드', '편집본이 있으면 앱은 편집본을 보여 줍니다. "처음 내용"은 앱 코드에 든 값이에요.') +
+    '<div class="tbl"><table><tr><th>카드</th><th>상태</th><th>항목 수</th><th>마지막 편집</th></tr>' +
+    ids.map(id => {
+      const S0 = K.SECTIONS[id], own = cardOwn(id), r = S.recs['info-' + id];
+      return '<tr class="click' + (S.sel === 'c:' + id ? ' sel' : '') + '" data-act="sel" data-v="c:' + id + '"><td>' + E(S0.title) + '</td><td>' + (own ? pill('편집됨', 'p-org') : pill('처음 내용', 'p-gray2')) + '</td><td>' + (own || S0.def).length + '</td><td class="small muted">' + (own && r ? fmtTs(r.updated_at) : '') + '</td></tr>';
+    }).join('') + '</table></div>' + asksView();
+}
+function asksView() {
+  const keys = Object.keys(S.recs).filter(k => /^ask-/.test(k));
+  if (!keys.length) return '';
+  return '<div class="card" style="margin-top:16px"><div class="row"><h2 style="margin:0">물어볼 것 체크 상태</h2><span class="sp"></span><button class="btn sm" data-act="askclear">체크 모두 해제</button></div><table style="margin-top:8px">' +
+    keys.map(k => { const r = S.recs[k]; return '<tr><td style="width:40px"><input type="checkbox" data-act="asktoggle" data-k="' + k + '"' + (r.done ? ' checked' : '') + '></td><td>' + E(askTitle(k.slice(4))) + '</td><td class="small muted">' + (r.done && r.date ? '체크 ' + dot(r.date) : '체크 안 함') + '</td></tr>'; }).join('') + '</table></div>';
+}
+function diffRows(S0, own) {
+  const def = S0.def.map(r => rowText(S0, r)), cur = own.map(r => rowText(S0, r));
+  return '<div class="diff">' + cur.map(t => def.indexOf(t) >= 0 ? '<div>' + E(t) + '</div>' : '<div><ins>' + E(t) + '</ins></div>').join('') + def.filter(t => cur.indexOf(t) < 0).map(t => '<div><del>' + E(t) + '</del></div>').join('') + '</div>';
+}
+function cardDetail(id) {
+  const S0 = K.SECTIONS[id];
+  const own = cardOwn(id);
+  const ed = S.cardEdit && S.cardEdit.id === id ? S.cardEdit : null;
+  let h = '<div class="dh"><div><div class="muted small">기본정보 카드</div><h3>' + E(S0.title) + '</h3></div><button class="x" data-act="close">✕</button></div>';
+  if (!ed) {
+    const rows = own || S0.def;
+    h += '<div class="row" style="margin-top:8px">' + (own ? pill('편집됨', 'p-org') : pill('처음 내용', 'p-gray2')) + '<span class="sp"></span><button class="btn pri" data-act="cardedit" data-v="' + id + '">편집</button>' + (own ? '<button class="btn" data-act="cardreset" data-v="' + id + '">처음 내용으로</button>' : '') + '</div>';
+    h += '<div class="box">' + rows.map(r => '<div style="margin-bottom:8px">' + S0.fields.map(f => { const v = r[f.f]; if (v == null || v === '' || (Array.isArray(v) && !v.length)) return ''; return '<div><span class="muted small">' + E(f.label.replace(/ \(.*\)$/, '')) + '</span> ' + (Array.isArray(v) ? '<ul style="margin:2px 0 0;padding-left:18px">' + v.map(i => '<li>' + E(i) + '</li>').join('') + '</ul>' : E(v)) + '</div>'; }).join('') + '</div>').join('') + '</div>';
+    if (own) h += '<label class="f">처음 내용과 비교 (파랑: 편집본에만, 빨강: 처음 내용에만)</label>' + diffRows(S0, own);
+    return h;
+  }
+  h += ed.rows.map((r, i) => '<div class="itemed"><div class="bar"><b class="small">' + (i + 1) + '</b><span class="sp"></span><button class="btn sm" data-act="ceup" data-i="' + i + '"' + (i ? '' : ' disabled') + '>위로</button><button class="btn sm" data-act="cedown" data-i="' + i + '"' + (i < ed.rows.length - 1 ? '' : ' disabled') + '>아래로</button><button class="btn sm red" data-act="cedel" data-i="' + i + '">빼기</button></div>' +
+    S0.fields.map(f => {
+      const fid = 'ce-' + i + '-' + f.f, v = r[f.f];
+      let inp;
+      if (f.type === 'choice') inp = '<select id="' + fid + '" class="in" data-act="cein" data-i="' + i + '" data-f="' + f.f + '">' + K.STATUS_OPTS.map(o => '<option' + (o === v ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
+      else if (f.type === 'area' || f.f === 'items') inp = '<textarea id="' + fid + '" class="in" rows="' + (f.f === 'items' ? 4 : 2) + '" data-act="cein" data-i="' + i + '" data-f="' + f.f + '" placeholder="' + E(f.ph || '') + '">' + E(Array.isArray(v) ? v.join('\n') : v || '') + '</textarea>';
+      else inp = '<input id="' + fid + '" class="in" data-act="cein" data-i="' + i + '" data-f="' + f.f + '" value="' + E(v || '') + '" placeholder="' + E(f.ph || '') + '">';
+      return '<label class="f" style="margin-top:6px">' + E(f.label) + '</label>' + inp;
+    }).join('') + '</div>').join('');
+  h += '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="ceadd">항목 추가</button></div>' + (ed.err ? '<div class="err">' + E(ed.err) + '</div>' : '') +
+    '<div class="row" style="margin-top:16px"><button class="btn pri" data-act="cesave">저장</button><button class="btn" data-act="cecancel">취소</button></div>';
+  return h;
+}
+
+// ── 변경 이력 ──
+function logView() {
+  const groups = ['전체', '진료', '접종', '계측', '기본정보'];
+  const list = S.log.filter(l => S.logFilter === '전체' || logGroup(l) === S.logFilter);
+  return head('변경 이력', '2026-12-12부터 앱·관리자 화면·서버에서 바뀐 내용이 모두 남습니다. 최근 500건까지 보여요.') +
+    '<div class="chips" style="margin-bottom:12px">' + groups.map(t => '<button class="chip' + (S.logFilter === t ? ' on' : '') + '" data-act="logf" data-v="' + t + '">' + t + '</button>').join('') + '</div>' +
+    '<div class="tbl"><table><tr><th style="width:140px">시각</th><th>대상</th><th style="width:60px">동작</th><th>바뀐 내용</th><th style="width:130px">누가</th></tr>' +
+    (list.length ? list.map(l => {
+      const ch = changes(l);
+      const sum = l.op === 'UPDATE' ? ch.map(c => FNAME[c.k] || c.k).join(', ') : l.op === 'INSERT' ? '새로 만듦' : '지움';
+      return '<tr class="click' + (S.sel === 'l:' + l.id ? ' sel' : '') + '" data-act="sel" data-v="l:' + l.id + '"><td class="small muted nw">' + fmtTs(l.at) + '</td><td>' + E(keyLabel(l)) + '</td><td>' + OP[l.op] + '</td><td class="small">' + E(sum) + '</td><td class="small muted">' + E(ACTOR[l.actor] || l.actor) + '</td></tr>';
+    }).join('') : '<tr><td colspan="5" class="empty">아직 기록이 없어요.</td></tr>') + '</table></div>';
+}
+function logDetail(id) {
+  const l = S.log.find(x => String(x.id) === String(id));
+  if (!l) return '';
+  const ch = l.op === 'UPDATE' ? changes(l) : changes(l).filter(c => c.o != null || c.n != null);
+  return '<div class="dh"><div><div class="muted small">' + fmtTs(l.at) + ' · ' + E(ACTOR[l.actor] || l.actor) + '</div><h3>' + E(keyLabel(l)) + '</h3><div class="muted small">' + OP[l.op] + ' · ' + E(l.tbl) + ' · <span class="mono">' + E(l.row_key) + '</span></div></div><button class="x" data-act="close">✕</button></div>' +
+    '<div class="diff box">' + (ch.length ? ch.map(c => '<div style="margin-bottom:8px"><b class="small">' + E(FNAME[c.k] || c.k) + '</b><br>' + (l.op !== 'INSERT' ? '<del>' + E(shortVal(c.o)) + '</del> ' : '') + (l.op !== 'DELETE' ? '<ins>' + E(shortVal(c.n)) + '</ins>' : '') + '</div>').join('') : '<span class="muted">바뀐 칸이 없어요.</span>') + '</div>' +
+    '<div class="row" style="margin-top:14px"><button class="btn pri" data-act="revert" data-v="' + l.id + '">이 변경 되돌리기</button></div>' +
+    '<p class="muted small">' + (l.op === 'INSERT' ? (l.tbl === 'visits' ? '되돌리면 이 진료 기록을 앱 목록에서 숨깁니다.' : '되돌리면 이 항목을 지웁니다.') : l.op === 'DELETE' ? '되돌리면 지워진 내용을 다시 넣습니다.' + (l.tbl === 'visits' ? ' 녹음 파일은 되살아나지 않아요.' : '') : '되돌리면 바뀌기 전 값으로 돌려놓습니다. 그 뒤에 또 바뀐 내용이 있으면 함께 덮어써요.') + ' 되돌린 일도 이력에 남습니다.</p>' +
+    '<details style="margin-top:12px"><summary class="small muted" style="cursor:pointer">원본 데이터</summary><pre class="mono box" style="white-space:pre-wrap;overflow:auto">' + E(JSON.stringify({ old: l.old_row, new: l.new_row }, null, 1)) + '</pre></details>';
+}
+
+// ── 보안·백업 ──
+function sysView() {
+  const ls = lockState();
+  const linked = {}; S.visits.forEach(v => { if (v.audio_path) linked[v.audio_path] = v; });
+  const files = S.files.map(f => { const path = FAMILY + '/' + f.name; return { f, path, v: linked[path] }; });
+  const orphan = files.filter(x => !x.v).length;
+  const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB';
+  return head('보안·백업', '') +
+    '<div class="grid g2">' +
+    '<div class="card"><div class="row"><h2 style="margin:0">로그인</h2><span class="sp"></span>' + (ls.locked ? pill('잠김', 'p-red') : pill('정상', 'p-blue')) + '</div>' +
+    '<p class="small muted" style="line-height:1.6">같은 곳에서 15분에 5번, 전체 1시간에 30번 틀리면 잠깁니다. 최근 1시간 실패 ' + ls.all60 + '회, 24시간 실패 ' + ls.day + '회.' + (ls.lockedIps.length ? ' 잠긴 곳: ' + ls.lockedIps.map(E).join(', ') : '') + '</p>' +
+    '<div class="row"><button class="btn' + (ls.locked ? ' pri' : '') + '" data-act="unlock">잠김 해제 (최근 1시간 실패 기록 지우기)</button></div>' +
+    '<p class="small muted" style="line-height:1.6;margin-bottom:0">비밀번호 4자리를 바꾸려면 Supabase 대시보드 > Edge Functions > Secrets의 FAMILY_PIN 값을 바꿉니다. 이미 로그인한 기기는 그대로 열려 있어요.</p></div>' +
+    '<div class="card"><div class="row"><h2 style="margin:0">백업</h2><span class="sp"></span><button class="btn pri" data-act="backup">지금 백업</button><button class="btn" data-act="dlnow">지금 상태 내려받기</button></div>' +
+    '<table style="margin-top:10px">' + (S.backups.length ? S.backups.map(b => '<tr><td class="small">' + fmtTs(b.made_at) + '</td><td>' + E(b.label) + '</td><td style="text-align:right"><button class="btn sm" data-act="dlbackup" data-v="' + b.id + '">내려받기</button></td></tr>').join('') : '<tr><td class="muted">백업이 없어요.</td></tr>') + '</table>' +
+    '<p class="small muted" style="margin-bottom:0">백업은 Supabase backups 표에 접종·계측·기본정보(vax_records)와 진료(visits) 전체를 JSON으로 저장합니다. 녹음 파일은 들어가지 않아요.</p></div>' +
+    '</div>' +
+    '<div class="card"><div class="row"><h2 style="margin:0">로그인 기록</h2><span class="sp"></span><span class="small muted">최근 200건</span></div><div style="max-height:320px;overflow:auto;margin-top:8px"><table><tr><th>시각</th><th>접속한 곳(IP)</th><th>결과</th></tr>' +
+    (S.pins.length ? S.pins.map(p => '<tr><td class="small">' + fmtTs(p.at) + '</td><td class="mono">' + E(p.ip) + '</td><td>' + (p.ok ? pill('성공', 'p-blue') : pill('실패', 'p-red')) + '</td></tr>').join('') : '<tr><td colspan="3" class="muted">기록이 없어요.</td></tr>') + '</table></div></div>' +
+    '<div class="card"><div class="row"><h2 style="margin:0">녹음 파일</h2><span class="sp"></span><span class="small muted">' + files.length + '개 · 연결 없음 ' + orphan + '개</span></div><table style="margin-top:8px"><tr><th>파일</th><th>크기</th><th>올린 때</th><th>연결된 진료</th><th></th></tr>' +
+    (files.length ? files.map(x => '<tr><td class="mono">' + E(x.f.name) + '</td><td class="small">' + size((x.f.metadata || {}).size || 0) + '</td><td class="small muted">' + fmtTs(x.f.created_at) + '</td><td>' + (x.v ? '<a href="#" data-act="goto" data-p="visits" data-id="' + x.v.id + '">' + E(dot(x.v.date) + ' ' + (x.v.title || x.v.kind)) + '</a>' + (x.v.deleted_at ? ' ' + pill('숨김', 'p-gray') : '') : pill('연결 없음', 'p-org')) + '</td><td class="row" style="justify-content:flex-end"><button class="btn sm" data-act="dlfile" data-v="' + E(x.path) + '">내려받기</button>' + (x.v ? '' : '<button class="btn sm red" data-act="delfile" data-v="' + E(x.path) + '">지우기</button>') + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">녹음 파일이 없어요.</td></tr>') + '</table>' +
+    '<p class="small muted" style="margin-bottom:0">"연결 없음"은 녹음을 바꾸는 중에 남은 파일 등 어느 진료 기록에도 이어지지 않은 파일이에요. 진료 기록에 이어진 파일은 진료 기록을 완전 삭제할 때 함께 지웁니다.</p></div>';
+}
+
+function detailView() {
+  if (!S.sel) return '';
+  const [t, id] = [S.sel.slice(0, 1), S.sel.slice(2)];
+  if (t === 'v' && S.page === 'visits') return visitDetail(id);
+  if (t === 'c' && S.page === 'cards') return cardDetail(id);
+  if (t === 'l' && S.page === 'log') return logDetail(id);
+  return '';
+}
+
+// ═════════════ 동작 ═════════════
+function download(name, data) {
+  const blob = data instanceof Blob ? data : new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function snapshot() {
+  const [vr, vs] = await Promise.all([jget('/rest/v1/vax_records?select=*&family=eq.' + FAMILY), jget('/rest/v1/visits?select=*&family=eq.' + FAMILY)]);
+  return { vax_records: vr, visits: vs };
+}
+async function runProcess(id, stage) {
+  const res = await api('/functions/v1/process-visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, stage }) });
+  if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || ('정리를 시작하지 못했어요 (' + res.status + ')')); }
+  S.visits = S.visits.map(v => v.id === id ? Object.assign({}, v, { status: stage === 'summarize' ? 'summarizing' : 'transcribing', error: null }) : v);
+}
+async function uploadAudio(id, file) {
+  if (!file || !file.size) throw new Error('파일이 비어 있어요.');
+  if (file.size > K.MAX_AUDIO) throw new Error('파일이 25MB보다 커서 받아쓸 수 없어요.');
+  const type = file.type || 'audio/mp4';
+  const ext = (file.name.match(/\.([a-z0-9]+)$/i) || [])[1] || (/webm/.test(type) ? 'webm' : /mpeg|mp3/.test(type) ? 'mp3' : /wav/.test(type) ? 'wav' : 'm4a');
+  const path = FAMILY + '/' + id + '-' + Date.now() + '.' + ext.toLowerCase();
+  const old = (S.visits.find(v => v.id === id) || {}).audio_path;
+  const res = await api('/storage/v1/object/visit-audio/' + path, { method: 'POST', headers: { 'Content-Type': type, 'x-upsert': 'true' }, body: file });
+  if (!res.ok) throw new Error('녹음을 올리지 못했어요 (' + res.status + ')');
+  await patchVisit(id, { audio_path: path, audio_mime: type, status: 'uploaded', error: null, transcript: null, summary: null });
+  if (old && old !== path) await api('/storage/v1/object/visit-audio/' + old, { method: 'DELETE' }).catch(() => {});
+  delete S.audio[id];
+  await runProcess(id, 'transcribe');
+  loadFiles().then(render).catch(() => {});
+}
+async function signed(path) {
+  const res = await api('/storage/v1/object/sign/visit-audio/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 3600 }) });
+  const j = await res.json();
+  if (!res.ok || !j.signedURL) throw new Error('녹음을 열지 못했어요');
+  return K.SUPA_URL + '/storage/v1' + j.signedURL;
+}
+async function revert(l) {
+  if (l.tbl === 'vax_records') {
+    const k = l.row_key;
+    if (l.op === 'INSERT') {
+      await jsend('/rest/v1/vax_records?family=eq.' + FAMILY + '&item_key=eq.' + encodeURIComponent(k), 'DELETE', null, 'return=minimal');
+      delete S.recs[k]; S.rows = S.rows.filter(r => r.item_key !== k);
+    } else {
+      const o = l.old_row;
+      await setRec(k, { done: o.done, date: o.date, hospital: o.hospital, note: o.note }, true);
+    }
+  } else {
+    const o = l.old_row, id = l.row_key;
+    if (l.op === 'INSERT') await patchVisit(id, { deleted_at: new Date().toISOString() });
+    else if (l.op === 'UPDATE') { const p = Object.assign({}, o); delete p.id; delete p.family; delete p.created_at; await patchVisit(id, p); }
+    else { await jsend('/rest/v1/visits', 'POST', o); await loadVisits(); }
+  }
+  await loadLog();
+}
+
+const root = document.getElementById('root');
+root.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t || t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA') return;
+  const a = t.dataset.act, v = t.dataset.v;
+  if (t.tagName === 'A') e.preventDefault();
+  const val = id => (document.getElementById(id) || {}).value;
+  switch (a) {
+    case 'page': S.page = v; S.sel = null; S.cardEdit = null; render(); break;
+    case 'goto': S.page = t.dataset.p; S.sel = t.dataset.id ? ({ visits: 'v:', log: 'l:' }[S.page] + t.dataset.id) : null; if (t.dataset.f) S.vFilter = t.dataset.f; render(); break;
+    case 'sel': S.sel = S.sel === v ? null : v; S.cardEdit = null; render(); break;
+    case 'close': S.sel = null; S.cardEdit = null; render(); break;
+    case 'reload': loadAll().then(() => toast('새로 불러왔어요')); break;
+    case 'logout': if (confirm('이 기기에서 잠글까요? 같은 브라우저의 앱도 함께 잠겨요.')) { saveAuth(null); render(); } break;
+    case 'focuspin': { const p = document.getElementById('pinin'); if (p) p.focus(); break; }
+    case 'vfilter': S.vFilter = v; render(); break;
+    case 'vkind': S.vKind = v; render(); break;
+    case 'logf': S.logFilter = v; render(); break;
+    case 'newvisit': S.page = 'visits'; S.sel = 'v:new'; S.newVisit = {}; S.msg.nv = ''; render(); break;
+    case 'createvisit': guard('nv', async () => {
+      const date = val('nv-date');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error('날짜를 입력해 주세요.');
+      const file = (document.getElementById('nv-file') || {}).files;
+      const f = file && file[0];
+      if (f && f.size > K.MAX_AUDIO) throw new Error('파일이 25MB보다 커서 받아쓸 수 없어요.');
+      const rows = await jsend('/rest/v1/visits', 'POST', { family: FAMILY, date, kind: val('nv-kind'), hospital: (val('nv-hosp') || '').trim(), title: (val('nv-title') || '').trim(), status: 'new' });
+      const nv = rows[0];
+      S.visits.unshift(nv); S.sel = 'v:' + nv.id; S.newVisit = null;
+      if (f) await uploadAudio(nv.id, f);
+      toast(f ? '만들었어요. 받아쓰기를 시작했어요.' : '만들었어요');
+    }); break;
+    case 'hidebase': if (confirm('이 진료 기록을 앱 목록에서 숨길까요?')) guard('hb', () => setRec(hidKey(v), { done: true, date: todayISO() })); break;
+    case 'unhidebase': guard('hb', () => setRec(hidKey(v), { done: false, date: '' })); break;
+    case 'hidedb': if (confirm('이 진료 기록을 앱 목록에서 숨길까요?')) guard('v' + v, async () => { await patchVisit(v, { deleted_at: new Date().toISOString() }); toast('숨겼어요'); }); break;
+    case 'unhidedb': guard('v' + v, async () => { await patchVisit(v, { deleted_at: null }); toast('되돌렸어요. 앱 목록에 다시 보여요.'); }); break;
+    case 'listen': guard('v' + v, async () => { const x = S.visits.find(y => y.id === v); S.audio[v] = await signed(x.audio_path); }); break;
+    case 'proc': if (t.dataset.stage === 'transcribe' && !confirm('받아쓰기부터 다시 할까요? 지금 받아쓴 글과 요약은 새 결과로 바뀌어요.')) break;
+      if (t.dataset.stage === 'summarize' && !confirm('요약을 다시 만들까요? 직접 고친 요약은 새 결과로 바뀌어요.')) break;
+      guard('v' + v, async () => { await runProcess(v, t.dataset.stage); toast('시작했어요. 끝나면 자동으로 바뀌어요.'); }); break;
+    case 'savevisit': guard('v' + v, async () => {
+      const x = S.visits.find(y => y.id === v), s = x.summary || {};
+      const date = val('ve-date');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error('날짜를 확인해 주세요.');
+      const title = (val('ve-title') || '').trim();
+      const summary = Object.assign({}, s, { title, summary: (val('ve-sum') || '').trim(), sections: parseSecText(val('ve-sec')) });
+      await patchVisit(v, { date, kind: val('ve-kind'), title, hospital: (val('ve-hosp') || '').trim(), summary });
+      toast('저장했어요');
+    }); break;
+    case 'savetr': guard('v' + v, async () => { await patchVisit(v, { transcript: val('ve-tr') || null }); toast('받아쓰기를 저장했어요'); }); break;
+    case 'purge': {
+      const x = S.visits.find(y => y.id === v);
+      if (!confirm('이 진료 기록과 녹음 파일을 서버에서 완전히 지울까요?')) break;
+      if (!confirm('정말 지울까요? 녹음 파일은 되살릴 수 없어요.')) break;
+      guard('v' + v, async () => {
+        if (x.audio_path) { const r = await api('/storage/v1/object/visit-audio/' + x.audio_path, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw new Error('녹음 파일을 지우지 못했어요 (' + r.status + ')'); }
+        await jsend('/rest/v1/visits?id=eq.' + v, 'DELETE', null, 'return=minimal');
+        S.visits = S.visits.filter(y => y.id !== v); S.sel = null;
+        await Promise.all([loadLog(), loadFiles()]);
+        toast('완전히 지웠어요');
+      });
+      break;
+    }
+    case 'vxdone': return; // change 이벤트에서 처리
+    case 'extra': guard('ex', async () => {
+      const cur = Math.max(0, parseInt(rec(v + '-extra').note, 10) || 0);
+      const d = Number(t.dataset.d);
+      if (d < 0) {
+        const last = v + '-' + (K.DATA.find(x => x.id === v).doses.length + cur - 1);
+        if (rec(last).done || rec(last).date) { if (!confirm('마지막 추가 차수에 기록이 있어요. 기록을 지우고 뺄까요?')) return; }
+        await setRec(last, { done: false, date: '', hospital: '', note: '' }, true);
+      }
+      await setRec(v + '-extra', { note: String(Math.max(0, cur + d)) });
+    }); break;
+    case 'grownew': S.growNew = { date: todayISO() }; render(); break;
+    case 'growcancel': S.growNew = null; render(); break;
+    case 'growsave': guard('gn', async () => {
+      const date = val('gn-date');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || date < K.BIRTH || date > todayISO()) throw new Error('측정일은 출생일부터 오늘 사이여야 해요.');
+      const note = {};
+      for (const [f, label, unit, lo, hi] of GF) {
+        const s = String(val('gn-' + f) || '').trim().replace(',', '.');
+        if (!s) continue;
+        const n = Number(s);
+        if (isNaN(n) || n < lo || n > hi) throw new Error(label + ' 값을 확인해 주세요 (' + lo + '~' + hi + ' ' + unit + ').');
+        note[f] = n;
+      }
+      if (!Object.keys(note).length) throw new Error('값을 하나 이상 입력해 주세요.');
+      await setRec('grow-' + Date.now(), { done: true, date, hospital: (val('gn-place') || '').trim(), note: JSON.stringify(note) });
+      S.growNew = null;
+    }); break;
+    case 'growdel': if (confirm('이 계측 기록을 지울까요? 변경 이력에서 되돌릴 수 있어요.')) guard('gd', () => setRec(t.dataset.k, { done: false, date: '', hospital: '', note: '' })); break;
+    case 'cardedit': { const S0 = K.SECTIONS[v]; S.cardEdit = { id: v, rows: JSON.parse(JSON.stringify(cardOwn(v) || S0.def)), err: '' }; render(); break; }
+    case 'cardreset': if (confirm('"' + K.SECTIONS[v].title + '" 카드를 처음 내용(앱 코드)으로 되돌릴까요? 지금 편집본은 변경 이력에 남아요.')) guard('cr', () => setRec('info-' + v, { done: false, date: '', hospital: '', note: '' })); break;
+    case 'ceup': case 'cedown': { const i = Number(t.dataset.i), j = a === 'ceup' ? i - 1 : i + 1, r = S.cardEdit.rows; [r[i], r[j]] = [r[j], r[i]]; render(); break; }
+    case 'cedel': S.cardEdit.rows.splice(Number(t.dataset.i), 1); render(); break;
+    case 'ceadd': { const S0 = K.SECTIONS[S.cardEdit.id], o = {}; S0.fields.forEach(f => { o[f.f] = f.f === 'items' ? [] : f.type === 'choice' ? K.STATUS_OPTS[0] : ''; }); if (S0.kind === 'ask') o.id = 'a' + Date.now().toString(36); S.cardEdit.rows.push(o); render(); break; }
+    case 'cecancel': S.cardEdit = null; render(); break;
+    case 'cesave': {
+      const ed = S.cardEdit, S0 = K.SECTIONS[ed.id];
+      const first = S0.fields[0].f;
+      const out = ed.rows.map((r, i) => { const o = Object.assign({}, r); if (S0.kind === 'ask' && !o.id) o.id = 'a' + Date.now().toString(36) + i; return o; });
+      if (out.some(r => !String(r[first] || '').trim())) { ed.err = '"' + S0.fields[0].label + '" 칸이 빈 항목이 있어요.'; render(); break; }
+      guard('ce', async () => { await setRec('info-' + ed.id, { done: true, date: todayISO(), hospital: '', note: JSON.stringify(out) }); S.cardEdit = null; });
+      break;
+    }
+    case 'askclear': if (confirm('물어볼 것 체크를 모두 해제할까요?')) guard('ak', async () => { for (const k of Object.keys(S.recs).filter(k => /^ask-/.test(k) && S.recs[k].done)) await setRec(k, { done: false, date: '' }, true); toast('모두 해제했어요'); }); break;
+    case 'revert': { const l = S.log.find(x => String(x.id) === v); if (l && confirm('이 변경을 되돌릴까요?')) guard('rv', async () => { await revert(l); S.sel = null; toast('되돌렸어요'); }); break; }
+    case 'unlock': if (confirm('최근 1시간의 실패 기록을 지워 잠김을 풉니다. 계속할까요?')) guard('ul', async () => { const since = new Date(Date.now() - 3600e3).toISOString(); await jsend('/rest/v1/pin_attempts?ok=eq.false&at=gte.' + encodeURIComponent(since), 'DELETE', null, 'return=minimal'); await loadPins(); toast('잠김을 풀었어요'); }); break;
+    case 'backup': guard('bk', async () => { const label = prompt('백업 이름 (선택)', '관리자 화면에서 백업') ; if (label === null) return; const data = await snapshot(); await jsend('/rest/v1/backups', 'POST', { family: FAMILY, label: label || '', data }, 'return=minimal'); await loadBackups(); toast('백업했어요'); }); break;
+    case 'dlnow': guard('dl', async () => download('지율이수첩_' + todayISO() + '.json', Object.assign({ made_at: new Date().toISOString() }, await snapshot()))); break;
+    case 'dlbackup': guard('dl', async () => { const r = await jget('/rest/v1/backups?select=*&id=eq.' + v); if (r[0]) download('지율이수첩_백업' + r[0].id + '_' + r[0].made_at.slice(0, 10) + '.json', r[0]); }); break;
+    case 'dlfile': guard('df', async () => { const u = await signed(v); const b = await (await fetch(u)).blob(); download(v.split('/').pop(), b); }); break;
+    case 'delfile': if (confirm('연결 없는 녹음 파일을 지울까요? 되살릴 수 없어요.')) guard('dfx', async () => { const r = await api('/storage/v1/object/visit-audio/' + v, { method: 'DELETE' }); if (!r.ok) throw new Error('지우지 못했어요 (' + r.status + ')'); await loadFiles(); toast('지웠어요'); }); break;
+  }
+});
+root.addEventListener('change', e => {
+  const t = e.target, a = t.dataset.act;
+  if (a === 'vx') { const k = t.dataset.k, f = t.dataset.f; if (rec(k)[f] === t.value) return; guard('vx', () => setRec(k, { [f]: t.value.trim() })); }
+  else if (a === 'vxdone') { const k = t.dataset.k; const r = rec(k); guard('vx', () => setRec(k, t.checked ? { done: true, date: r.date || todayISO() } : { done: false })); }
+  else if (a === 'asktoggle') { const k = t.dataset.k; guard('ak', () => setRec(k, { done: t.checked, date: t.checked ? todayISO() : '' })); }
+  else if (a === 'gr') {
+    const k = t.dataset.k, f = t.dataset.f, r = rec(k);
+    let note = {}; try { note = JSON.parse(r.note || '{}') || {}; } catch (er) {}
+    guard('gr', async () => {
+      if (f === 'date') { if (!/^\d{4}-\d{2}-\d{2}$/.test(t.value) || t.value < K.BIRTH || t.value > todayISO()) throw new Error('측정일을 확인해 주세요.'); await setRec(k, { date: t.value }); return; }
+      if (f === 'place') { await setRec(k, { hospital: t.value.trim() }); return; }
+      const s = t.value.trim().replace(',', '.');
+      const g = GF.find(x => x[0] === f);
+      if (!s) delete note[f];
+      else { const n = Number(s); if (isNaN(n) || n < g[3] || n > g[4]) throw new Error(g[1] + ' 값을 확인해 주세요 (' + g[3] + '~' + g[4] + ' ' + g[2] + ').'); note[f] = n; }
+      if (!Object.keys(note).length) throw new Error('값이 모두 비면 "지우기"를 눌러 주세요.');
+      await setRec(k, { note: JSON.stringify(note) });
+    });
+  }
+  else if (a === 'upaudio') { const f = t.files && t.files[0]; const id = t.dataset.v; if (f && confirm('이 파일로 녹음을 바꾸고 받아쓰기·요약을 다시 할까요?')) guard('v' + id, async () => { await uploadAudio(id, f); toast('올렸어요. 받아쓰기를 시작했어요.'); }); }
+});
+root.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'pinin') {
+    const d = t.value.replace(/\D/g, '').slice(0, 4);
+    S.pin = d; S.pinErr = '';
+    if (d.length === 4) pinSubmit(d); else render();
+    return;
+  }
+  if (t.dataset.act === 'cein' && S.cardEdit) {
+    const r = S.cardEdit.rows[Number(t.dataset.i)], f = t.dataset.f;
+    r[f] = f === 'items' ? t.value.split('\n').map(s => s.trim()).filter(Boolean) : t.value;
+  }
+});
+
+// 진행 중인 받아쓰기·요약은 4초마다 확인
+setInterval(() => {
+  if (!document.hidden && auth() && S.loaded && S.visits.some(inProgress)) loadVisits().then(() => { loadLog().catch(() => {}); render(); }).catch(() => {});
+}, 4000);
+// 다른 곳에서 바뀐 내용은 창으로 돌아올 때 다시 불러온다 (편집 중이 아닐 때)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && auth() && S.loaded && !S.cardEdit && !S.growNew) loadAll(); });
+window.addEventListener('storage', e => { if (e.key === AUTH_KEY) render(); });
+
+(async () => {
+  try { await loadAppConstants(); }
+  catch (e) { root.innerHTML = '<div class="login"><div class="err">' + E(e.message || e) + '</div></div>'; return; }
+  render();
+  if (auth()) loadAll();
+})();
+</script>
+</body>
+</html>
