@@ -95,6 +95,13 @@ label.f{display:block;color:var(--t3);font-size:12.5px;margin:12px 0 5px}
 .diff ins{color:var(--blue3);background:var(--bluebg);text-decoration:none;border-radius:4px;padding:0 3px}
 .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--t1);color:#fff;border-radius:12px;padding:11px 18px;font-size:13.5px;z-index:50;box-shadow:0 8px 24px rgba(0,23,51,.2)}
 .toast.bad{background:var(--red2)}
+.modal-bg{position:fixed;inset:0;background:rgba(0,23,51,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:32px}
+.modal{background:#fff;border-radius:16px;box-shadow:0 16px 48px rgba(0,23,51,.25);width:min(920px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;cursor:default}
+.modal-h{display:flex;align-items:center;gap:10px;padding:14px 16px 14px 20px;border-bottom:1px solid var(--l1)}
+.modal-h b{font-size:15px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal-b{overflow:auto;padding:16px 20px;flex:1}
+.modal-b img{display:block;max-width:100%;margin:0 auto;border-radius:8px}
+.modal-b pre{white-space:pre-wrap;margin:0;font:inherit;line-height:1.7}
 .login{height:100vh;display:flex;align-items:center;justify-content:center}
 .login .card{width:380px;text-align:center;padding:36px 32px}
 .dots{display:flex;gap:14px;justify-content:center;margin:22px 0 8px}
@@ -450,6 +457,7 @@ function render() {
   const selStart = act && typeof act.selectionStart === 'number' ? act.selectionStart : null;
   const scrollC = (root.querySelector('.content') || {}).scrollTop || 0;
   const scrollD = (root.querySelector('.detail') || {}).scrollTop || 0;
+  const scrollM = (root.querySelector('.modal-b') || {}).scrollTop || 0;
   if (!K) return;
   // 저장하지 않고 고치던 칸은 다시 그려도 남긴다 (같은 항목을 보고 있을 때만)
   const dirty = {};
@@ -465,11 +473,13 @@ function render() {
       '</nav><div class="foot"><a href="./">앱 열기</a> · <a href="#" data-act="reload">새로 불러오기</a><br><a href="#" data-act="logout">이 기기에서 잠그기</a><br><span>앱 코드 기준 ' + E(dot(K.MED_UPDATED)) + '</span></div></aside>' +
       '<main class="main' + (det ? ' withd' : '') + '"><section class="content">' + (S.loadErr ? '<div class="err">' + E(S.loadErr) + '</div>' : '') + (S.loaded ? pageView() : '<div class="empty">불러오는 중…</div>') + '</section>' + (det ? '<aside class="detail">' + det + '</aside>' : '') + '</main></div>';
   }
+  if (auth()) html += docModal();
   if (S.toast) html += '<div class="toast' + (S.toast.bad ? ' bad' : '') + '">' + E(S.toast.t) + '</div>';
   root.innerHTML = html;
   Object.keys(dirty).forEach(id => { const el = document.getElementById(id); if (el) el.value = dirty[id]; });
   const c = root.querySelector('.content'); if (c) c.scrollTop = scrollC;
   const d = root.querySelector('.detail'); if (d) d.scrollTop = scrollD;
+  const mb = root.querySelector('.modal-b'); if (mb) mb.scrollTop = scrollM;
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); if (selStart != null && el.setSelectionRange) try { el.setSelectionRange(selStart, selStart); } catch (e) {} } }
   if (!auth()) { const p = document.getElementById('pinin'); if (p) p.focus(); }
   root.querySelectorAll('[data-audio]').forEach(a => { if (!a.src && S.audio[a.dataset.audio]) a.src = S.audio[a.dataset.audio]; });
@@ -571,16 +581,22 @@ function docsOf(v) { return S.docs.filter(d => v.src === 'base' ? (!d.visit_id &
 function docsSection(v) {
   const list = docsOf(v), ref = v.src === 'base' ? 'b:' + v.date : 'd:' + v.x.id;
   const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
-  const dv = S.docView;
   return '<label class="f">자료 (앱 카드에서 열어 봐요)</label>' +
     (list.length ? list.map(d => '<div class="row" style="margin-bottom:6px"><input class="in" style="flex:1" data-act="docname" data-v="' + d.id + '" value="' + E(d.label) + '">' +
       '<span class="muted small nw">' + (d.kind === 'image' ? '사진' : '글') + ' · ' + size(d.size_bytes) + '</span>' +
-      '<button class="btn sm" data-act="docview" data-v="' + d.id + '">' + (dv && dv.id === d.id ? '접기' : '보기') + '</button>' +
-      '<button class="btn sm red" data-act="docdel" data-v="' + d.id + '">지우기</button></div>' +
-      (dv && dv.id === d.id ? (dv.body == null ? '<div class="muted small" style="margin-bottom:8px">불러오는 중…</div>' : d.kind === 'image' ? '<img src="' + E(dv.body) + '" style="display:block;max-width:100%;border-radius:8px;border:1px solid var(--line);margin-bottom:10px">' : '<pre class="box" style="white-space:pre-wrap;max-height:420px;overflow:auto;margin:0 0 10px">' + E(dv.body) + '</pre>') : '')).join('')
+      '<button class="btn sm" data-act="docview" data-v="' + d.id + '">보기</button>' +
+      '<button class="btn sm red" data-act="docdel" data-v="' + d.id + '">지우기</button></div>').join('')
       : '<div class="muted small">연결된 자료가 없어요.</div>') +
     '<div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">' + (S.busy.doc ? '올리는 중…' : '사진·글 파일 올리기') + '<input type="file" accept="image/*,.txt,text/plain" data-act="docup" data-v="' + ref + '" style="display:none"></label>' +
     '<span class="muted small">사진은 긴 쪽 2000px로 줄여 DB에 저장해요. 이름은 칸에서 바로 고칠 수 있어요.</span></div>';
+}
+// 자료 보기 모달
+function docModal() {
+  const dv = S.docView; if (!dv) return '';
+  const d = S.docs.find(x => x.id === dv.id) || {};
+  const body = dv.body == null ? '<div class="muted">불러오는 중…</div>' : d.kind === 'image' ? '<img src="' + E(dv.body) + '" alt="">' : '<pre>' + E(dv.body) + '</pre>';
+  return '<div class="modal-bg" data-act="docclose"><div class="modal" data-act="noop" role="dialog" aria-modal="true"><div class="modal-h"><b>' + E(d.label || '자료') + '</b>' +
+    '<span class="muted small nw">' + (d.kind === 'image' ? '사진' : '글') + '</span><button class="btn sm" data-act="docclose">닫기</button></div><div class="modal-b">' + body + '</div></div></div>';
 }
 // 사진을 긴 쪽 maxSide px JPEG data URL로 줄인다
 function shrinkImage(file, maxSide) {
@@ -978,8 +994,8 @@ root.addEventListener('click', e => {
       break;
     }
     case 'askclear': if (confirm('물어볼 것 체크를 모두 해제할까요?')) guard('ak', async () => { for (const k of Object.keys(S.recs).filter(k => /^ask-/.test(k) && S.recs[k].done)) await setRec(k, { done: false, date: '' }, true); toast('모두 해제했어요'); }); break;
+    case 'docclose': S.docView = null; render(); break;
     case 'docview': {
-      if (S.docView && S.docView.id === v) { S.docView = null; render(); break; }
       S.docView = { id: v, body: null }; render();
       jget('/rest/v1/visit_docs?select=body&id=eq.' + v).then(r => { if (S.docView && S.docView.id === v) { S.docView.body = r[0] ? r[0].body : '(자료가 없어요)'; render(); } }).catch(er => toast(String(er.message || er), true));
       break;
@@ -1036,6 +1052,7 @@ setInterval(() => {
   if (!document.hidden && auth() && S.loaded && S.visits.some(inProgress)) loadVisits().then(() => { loadLog().catch(() => {}); render(); }).catch(() => {});
 }, 4000);
 // 다른 곳에서 바뀐 내용은 창으로 돌아올 때 다시 불러온다 (편집 중이 아닐 때)
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.docView) { S.docView = null; render(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && auth() && S.loaded && !S.cardEdit && !S.growNew) loadAll(); });
 window.addEventListener('storage', e => { if (e.key === AUTH_KEY) render(); });
 
