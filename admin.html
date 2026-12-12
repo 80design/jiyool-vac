@@ -353,8 +353,21 @@ function whoVal(f, mo, p) {
 
 // ── 진료 목록 (원래 기록 + 앱에서 추가한 기록) ──
 const hidKey = d => 'visit-hide-' + d;
+const editKey = d => 'visit-edit-' + d;
+// 원래 기록을 고친 내용 (앱과 같은 규칙: done이고 note가 JSON이면 덮어씀)
+function baseOvr(date) {
+  const r = rec(editKey(date));
+  if (!r.done || !r.note) return {};
+  try {
+    const o = JSON.parse(r.note), out = { edited: true, editedAt: r.date };
+    ['kind', 'title', 'hospital', 'summary'].forEach(k => { if (typeof o[k] === 'string') out[k] = o[k]; });
+    if (Array.isArray(o.sections)) out.sections = o.sections;
+    if (!K.KIND[out.kind]) delete out.kind;
+    return out;
+  } catch (e) { return {}; }
+}
 function allVisits() {
-  const base = K.VISITS.map(v => ({ src: 'base', id: 'b-' + v.date, date: v.date, kind: v.kind, title: v.title, hospital: v.hospital, summary: v.summary, sections: v.sections || [], links: v.links || [], hidden: rec(hidKey(v.date)).done, hiddenAt: rec(hidKey(v.date)).date, v }));
+  const base = K.VISITS.map(v => Object.assign({ src: 'base', id: 'b-' + v.date, date: v.date, kind: v.kind, title: v.title, hospital: v.hospital, summary: v.summary, sections: v.sections || [], links: v.links || [], hidden: rec(hidKey(v.date)).done, hiddenAt: rec(hidKey(v.date)).date, v }, baseOvr(v.date)));
   const db = S.visits.map(x => { const s = x.summary || {}; return { src: 'db', id: x.id, date: x.date, kind: x.kind, title: x.title || s.title || (x.kind + ' 기록'), hospital: x.hospital, summary: s.summary || '', sections: s.sections || [], links: [], hidden: !!x.deleted_at, hiddenAt: x.deleted_at, x }; });
   return base.concat(db).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
 }
@@ -391,6 +404,7 @@ function keyLabel(l) {
   if (l.tbl === 'visits') { const r = l.new_row || l.old_row || {}; return '진료 · ' + dot(r.date) + ' ' + (r.title || (r.summary && r.summary.title) || ''); }
   let m;
   if ((m = k.match(/^visit-hide-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 숨김 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
+  if ((m = k.match(/^visit-edit-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 고침 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if ((m = k.match(/^info-(.+)$/))) return '기본정보 · ' + ((K.SECTIONS[m[1]] || {}).title || m[1]);
   if ((m = k.match(/^ask-(.+)$/))) return '물어볼 것 체크 · ' + askTitle(m[1]);
   if (/^grow-/.test(k)) { const r = l.new_row || l.old_row || {}; return '계측 · ' + dot(r.date); }
@@ -400,7 +414,7 @@ function keyLabel(l) {
 }
 function logGroup(l) {
   const k = l.row_key || '';
-  if (l.tbl === 'visits' || /^visit-hide-/.test(k)) return '진료';
+  if (l.tbl === 'visits' || /^visit-(hide|edit)-/.test(k)) return '진료';
   if (/^info-|^ask-/.test(k)) return '기본정보';
   if (/^grow-/.test(k)) return '계측';
   return '접종';
@@ -501,7 +515,7 @@ function visitsView() {
   const all = allVisits();
   const list = all.filter(v => (S.vFilter === '전체' || (S.vFilter === '보이는 것' ? !v.hidden : v.hidden)) && (S.vKind === '전체' || v.kind === S.vKind));
   const chips = (arr, cur, act) => '<div class="chips">' + arr.map(t => '<button class="chip' + (cur === t ? ' on' : '') + '" data-act="' + act + '" data-v="' + t + '">' + t + '</button>').join('') + '</div>';
-  return head('진료 기록', '원래 기록(앱 코드) ' + K.VISITS.length + '건 · 앱에서 추가 ' + S.visits.length + '건. 숨긴 기록은 앱 목록에서만 빠져 있어요.', '<button class="btn pri" data-act="newvisit">새 진료 기록</button>') +
+  return head('진료 기록', '원래 기록(앱 코드) ' + K.VISITS.length + '건 · 앱에서 추가 ' + S.visits.length + '건. 모든 기록을 고칠 수 있고, 숨긴 기록은 앱 목록에서만 빠져 있어요.', '<button class="btn pri" data-act="newvisit">새 진료 기록</button>') +
     '<div class="row" style="margin-bottom:12px">' + chips(['전체', '보이는 것', '숨긴 것'], S.vFilter, 'vfilter') + '<span class="sp"></span>' + chips(['전체', '검진', '접종', '진료', '출생'], S.vKind, 'vkind') + '</div>' +
     '<div class="tbl"><table><tr><th>날짜</th><th>월령</th><th>종류</th><th>제목</th><th>병원</th><th>출처</th><th>상태</th></tr>' +
     (list.length ? list.map(v => {
@@ -517,10 +531,14 @@ function visitDetail(id) {
   if (v.src === 'base') {
     return '<div class="dh"><div><div class="muted small">' + E(dot(v.date) + ' · ' + ageAt(v.date) + ' · ' + v.kind) + '</div><h3>' + E(v.title) + '</h3><div class="muted small">' + E(v.hospital) + '</div></div>' + close + '</div>' +
       '<div class="row" style="margin-top:12px">' + (v.hidden ? pill('앱 목록에서 숨김 · ' + dot(v.hiddenAt), 'p-gray') + '<span class="sp"></span><button class="btn pri" data-act="unhidebase" data-v="' + v.date + '">되돌리기</button>' : '<span class="muted small">앱에 보이는 중</span><span class="sp"></span><button class="btn" data-act="hidebase" data-v="' + v.date + '">앱 목록에서 숨기기</button>') + '</div>' +
-      '<div class="box">' + E(v.summary) + '</div>' +
-      '<div class="sec">' + v.sections.map(s => '<h4>' + E(s.h) + '</h4><ul>' + s.items.map(i => '<li>' + E(i) + '</li>').join('') + '</ul>').join('') + '</div>' +
-      (v.links.length ? '<div class="row" style="margin-top:14px">' + v.links.map(l => '<a class="btn sm" href="' + E(l.url) + '" target="_blank" rel="noopener">' + E(l.label) + '</a>').join('') + '</div>' : '') +
-      '<p class="muted small" style="margin-top:18px">원래 기록은 앱 코드(VISITS 상수)에 있어 여기서 내용을 고칠 수 없어요. 내용을 바꾸려면 노션 진료 기록을 고친 뒤 Claude에게 앱 갱신을 요청해 주세요.</p>';
+      '<div class="row" style="margin-top:10px">' + (v.edited ? pill('고친 기록 · ' + dot(v.editedAt), 'p-blue') + '<span class="sp"></span><button class="btn sm" data-act="resetbase" data-v="' + v.date + '">원래 기록으로</button>' : '<span class="muted small">앱 코드의 원래 내용 그대로예요.</span>') + '</div>' +
+      '<label class="f">종류</label><select id="be-kind" class="in">' + Object.keys(K.KIND).map(o => '<option' + (o === v.kind ? ' selected' : '') + '>' + E(o) + '</option>').join('') + '</select>' +
+      '<label class="f">제목</label><input id="be-title" class="in" value="' + E(v.title) + '">' +
+      '<label class="f">병원</label><input id="be-hosp" class="in" value="' + E(v.hospital) + '">' +
+      '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="be-sum" class="in" rows="3">' + E(v.summary) + '</textarea>' +
+      '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="be-sec" class="in" rows="14">' + E(secText(v.sections)) + '</textarea>' +
+      '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="savebase" data-v="' + v.date + '"' + (S.busy.hb ? ' disabled' : '') + '>저장</button><span class="muted small">날짜는 바꿀 수 없어요. 고친 내용은 앱에 바로 반영돼요.</span></div>' +
+      (v.links.length ? '<label class="f">연결 자료</label><div class="row">' + v.links.map(l => '<a class="btn sm" href="' + E(l.url) + '" target="_blank" rel="noopener">' + E(l.label) + '</a>').join('') + '</div>' : '');
   }
   const x = v.x, s = x.summary || {}, key = 'v' + x.id;
   const st = STATUS_TXT[x.status] || [x.status, 'p-gray'];
@@ -821,6 +839,14 @@ root.addEventListener('click', e => {
     }); break;
     case 'hidebase': if (confirm('이 진료 기록을 앱 목록에서 숨길까요?')) guard('hb', () => setRec(hidKey(v), { done: true, date: todayISO() })); break;
     case 'unhidebase': guard('hb', () => setRec(hidKey(v), { done: false, date: '' })); break;
+    case 'savebase': guard('hb', async () => {
+      const title = (val('be-title') || '').trim();
+      if (!title) throw new Error('제목을 입력해 주세요.');
+      const o = { kind: val('be-kind'), title, hospital: (val('be-hosp') || '').trim(), summary: (val('be-sum') || '').trim(), sections: parseSecText(val('be-sec')) };
+      await setRec(editKey(v), { done: true, date: todayISO(), hospital: '', note: JSON.stringify(o) });
+      toast('저장했어요');
+    }); break;
+    case 'resetbase': if (confirm('고친 내용을 버리고 원래 기록으로 되돌릴까요?')) guard('hb', async () => { await setRec(editKey(v), { done: false, note: '' }); render.lastSel = null; toast('원래 기록으로 되돌렸어요'); }); break;
     case 'hidedb': if (confirm('이 진료 기록을 앱 목록에서 숨길까요?')) guard('v' + v, async () => { await patchVisit(v, { deleted_at: new Date().toISOString() }); toast('숨겼어요'); }); break;
     case 'unhidedb': guard('v' + v, async () => { await patchVisit(v, { deleted_at: null }); toast('되돌렸어요. 앱 목록에 다시 보여요.'); }); break;
     case 'listen': guard('v' + v, async () => { const x = S.visits.find(y => y.id === v); S.audio[v] = await signed(x.audio_path); }); break;
