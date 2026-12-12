@@ -437,7 +437,7 @@ function changes(l) {
   const keys = Array.from(new Set(Object.keys(o).concat(Object.keys(n)))).filter(k => SKIP_F.indexOf(k) < 0);
   return keys.filter(k => JSON.stringify(o[k]) !== JSON.stringify(n[k])).map(k => ({ k, o: o[k], n: n[k] }));
 }
-const FNAME = { done: '완료', date: '날짜', hospital: '병원·장소', note: '메모·내용', title: '제목', kind: '종류', status: '처리 상태', transcript: '받아쓰기', summary: '요약', audio_path: '녹음 파일', audio_mime: '파일 형식', error: '오류', deleted_at: '숨김', label: '자료 이름', body: '자료 내용', visit_date: '진료 날짜', visit_id: '연결 진료', size_bytes: '크기', sort: '순서', mime: '파일 형식' };
+const FNAME = { audio_expires_at: '녹음 삭제 예정', done: '완료', date: '날짜', hospital: '병원·장소', note: '메모·내용', title: '제목', kind: '종류', status: '처리 상태', transcript: '받아쓰기', summary: '요약', audio_path: '녹음 파일', audio_mime: '파일 형식', error: '오류', deleted_at: '숨김', label: '자료 이름', body: '자료 내용', visit_date: '진료 날짜', visit_id: '연결 진료', size_bytes: '크기', sort: '순서', mime: '파일 형식' };
 
 // ═════════════ 화면 ═════════════
 const PAGES = [
@@ -551,7 +551,7 @@ function visitDetail(id) {
     (x.error ? '<div class="err">' + E(x.error) + '</div>' : '') +
     (S.msg[key] ? '<div class="err">' + E(S.msg[key]) + '</div>' : '') +
     '<label class="f">녹음</label>' +
-    (x.audio_path ? (S.audio[x.id] ? '<audio controls style="width:100%" data-audio="' + x.id + '"></audio>' : '<button class="btn" data-act="listen" data-v="' + x.id + '">녹음 열기</button>') + '<div class="muted small mono" style="margin-top:4px">' + E(x.audio_path) + '</div>' : '<div class="muted small">녹음이 없어요.</div>') +
+    (x.audio_path ? (S.audio[x.id] ? '<audio controls style="width:100%" data-audio="' + x.id + '"></audio>' : '<button class="btn" data-act="listen" data-v="' + x.id + '">녹음 열기</button>') + '<div class="muted small mono" style="margin-top:4px">' + E(x.audio_path) + '</div>' + '<div class="row" style="margin-top:6px">' + (x.audio_expires_at ? pill('삭제 예정 · ' + dot(toISO(new Date(x.audio_expires_at))), 'p-org') : pill('계속 보관', 'p-blue')) + '<button class="btn sm" data-act="dlaudio" data-v="' + x.id + '">내려받기</button><button class="btn sm" data-act="keepaudio" data-v="' + x.id + '">' + (x.audio_expires_at ? '계속 보관으로' : '30일 뒤 삭제로') + '</button></div>' : '<div class="muted small">' + (x.transcript ? '녹음은 보관 기간이 지나 지워졌어요. 받아쓴 글과 요약은 그대로예요.' : '녹음이 없어요.') + '</div>') +
     '<div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">' + (x.audio_path ? '녹음 파일 바꾸기' : '녹음 파일 올리기') + '<input type="file" accept="audio/*,video/mp4" data-act="upaudio" data-v="' + x.id + '" style="display:none"></label>' +
     '<button class="btn sm" data-act="proc" data-stage="transcribe" data-v="' + x.id + '"' + (!x.audio_path || inProgress(x) || S.busy[key] ? ' disabled' : '') + '>다시 받아쓰기·요약</button>' +
     '<button class="btn sm" data-act="proc" data-stage="summarize" data-v="' + x.id + '"' + (!x.transcript || inProgress(x) || S.busy[key] ? ' disabled' : '') + '>요약만 다시</button></div>' +
@@ -904,6 +904,8 @@ root.addEventListener('click', e => {
     case 'resetbase': if (confirm('고친 내용을 버리고 원래 기록으로 되돌릴까요?')) guard('hb', async () => { await setRec(editKey(v), { done: false, note: '' }); render.lastSel = null; toast('원래 기록으로 되돌렸어요'); }); break;
     case 'hidedb': if (confirm('이 진료 기록을 앱 목록에서 숨길까요?')) guard('v' + v, async () => { await patchVisit(v, { deleted_at: new Date().toISOString() }); toast('숨겼어요'); }); break;
     case 'unhidedb': guard('v' + v, async () => { await patchVisit(v, { deleted_at: null }); toast('되돌렸어요. 앱 목록에 다시 보여요.'); }); break;
+    case 'dlaudio': guard('v' + v, async () => { const x = S.visits.find(y => y.id === v); const b = await (await fetch(await signed(x.audio_path))).blob(); download('지율이_' + x.date + '_진료녹음.' + ((x.audio_path.match(/\.([a-z0-9]+)$/i) || [0, 'm4a'])[1]), b); }); break;
+    case 'keepaudio': guard('v' + v, async () => { const x = S.visits.find(y => y.id === v); await patchVisit(v, { audio_expires_at: x.audio_expires_at ? null : new Date(Date.now() + 30 * 86400000).toISOString() }); toast('바꿨어요'); }); break;
     case 'listen': guard('v' + v, async () => { const x = S.visits.find(y => y.id === v); S.audio[v] = await signed(x.audio_path); }); break;
     case 'proc': if (t.dataset.stage === 'transcribe' && !confirm('받아쓰기부터 다시 할까요? 지금 받아쓴 글과 요약은 새 결과로 바뀌어요.')) break;
       if (t.dataset.stage === 'summarize' && !confirm('요약을 다시 만들까요? 직접 고친 요약은 새 결과로 바뀌어요.')) break;
