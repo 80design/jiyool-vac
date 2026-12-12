@@ -139,7 +139,7 @@ async function loadAppConstants() {
 // ── 상태 ──
 const S = {
   page: 'home', sel: null, toast: null,
-  rows: [], recs: {}, visits: [], log: [], backups: [], pins: [], files: [],
+  rows: [], recs: {}, visits: [], docs: [], docView: null, log: [], backups: [], pins: [], files: [],
   loaded: false, loadErr: '',
   vFilter: '전체', vKind: '전체', logFilter: '전체', newVisit: null,
   audio: {}, busy: {}, msg: {}, pin: '', pinErr: '', pinBusy: false,
@@ -240,6 +240,7 @@ async function loadRecs() {
   rows.forEach(r => { S.recs[r.item_key] = r; });
 }
 async function loadVisits() { S.visits = await jget('/rest/v1/visits?select=*&family=eq.' + FAMILY + '&order=date.desc,created_at.desc'); }
+async function loadDocs() { S.docs = await jget('/rest/v1/visit_docs?select=id,visit_date,visit_id,label,kind,mime,size_bytes,sort,created_at&family=eq.' + FAMILY + '&order=sort.asc,created_at.asc'); }
 async function loadLog() { S.log = await jget('/rest/v1/admin_log?select=*&order=id.desc&limit=500'); }
 async function loadBackups() { S.backups = await jget('/rest/v1/backups?select=id,made_at,label&family=eq.' + FAMILY + '&order=id.desc'); }
 async function loadPins() { S.pins = await jget('/rest/v1/pin_attempts?select=*&order=id.desc&limit=200'); }
@@ -250,7 +251,7 @@ async function loadFiles() {
 }
 async function loadAll() {
   try {
-    await Promise.all([loadRecs(), loadVisits(), loadLog(), loadBackups(), loadPins(), loadFiles()]);
+    await Promise.all([loadRecs(), loadVisits(), loadDocs(), loadLog(), loadBackups(), loadPins(), loadFiles()]);
     S.loaded = true; S.loadErr = '';
   } catch (e) { S.loadErr = String(e.message || e); }
   render();
@@ -401,6 +402,7 @@ function lockState() {
 // ── 변경 이력 표시 ──
 function keyLabel(l) {
   const k = l.row_key || '';
+  if (l.tbl === 'visit_docs') { const r = l.new_row || l.old_row || {}; return '진료 자료 · ' + dot(r.visit_date) + ' ' + (r.label || ''); }
   if (l.tbl === 'visits') { const r = l.new_row || l.old_row || {}; return '진료 · ' + dot(r.date) + ' ' + (r.title || (r.summary && r.summary.title) || ''); }
   let m;
   if ((m = k.match(/^visit-hide-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 숨김 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
@@ -414,7 +416,7 @@ function keyLabel(l) {
 }
 function logGroup(l) {
   const k = l.row_key || '';
-  if (l.tbl === 'visits' || /^visit-(hide|edit)-/.test(k)) return '진료';
+  if (l.tbl === 'visits' || l.tbl === 'visit_docs' || /^visit-(hide|edit)-/.test(k)) return '진료';
   if (/^info-|^ask-/.test(k)) return '기본정보';
   if (/^grow-/.test(k)) return '계측';
   return '접종';
@@ -435,7 +437,7 @@ function changes(l) {
   const keys = Array.from(new Set(Object.keys(o).concat(Object.keys(n)))).filter(k => SKIP_F.indexOf(k) < 0);
   return keys.filter(k => JSON.stringify(o[k]) !== JSON.stringify(n[k])).map(k => ({ k, o: o[k], n: n[k] }));
 }
-const FNAME = { done: '완료', date: '날짜', hospital: '병원·장소', note: '메모·내용', title: '제목', kind: '종류', status: '처리 상태', transcript: '받아쓰기', summary: '요약', audio_path: '녹음 파일', audio_mime: '파일 형식', error: '오류', deleted_at: '숨김' };
+const FNAME = { done: '완료', date: '날짜', hospital: '병원·장소', note: '메모·내용', title: '제목', kind: '종류', status: '처리 상태', transcript: '받아쓰기', summary: '요약', audio_path: '녹음 파일', audio_mime: '파일 형식', error: '오류', deleted_at: '숨김', label: '자료 이름', body: '자료 내용', visit_date: '진료 날짜', visit_id: '연결 진료', size_bytes: '크기', sort: '순서', mime: '파일 형식' };
 
 // ═════════════ 화면 ═════════════
 const PAGES = [
@@ -537,7 +539,8 @@ function visitDetail(id) {
       '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="be-sum" class="in" rows="3">' + E(v.summary) + '</textarea>' +
       '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="be-sec" class="in" rows="14">' + E(secText(v.sections)) + '</textarea>' +
       '<div class="row" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="savebase" data-v="' + v.date + '"' + (S.busy.hb ? ' disabled' : '') + '>저장</button><span class="muted small">날짜는 바꿀 수 없어요. 고친 내용은 앱에 바로 반영돼요.</span></div>' +
-      (v.links.length ? '<label class="f">연결 자료</label><div class="row">' + v.links.map(l => '<a class="btn sm" href="' + E(l.url) + '" target="_blank" rel="noopener">' + E(l.label) + '</a>').join('') + '</div>' : '');
+      docsSection(v) +
+      (v.links.length ? '<label class="f">노션 링크</label><div class="row">' + v.links.map(l => '<a class="btn sm" href="' + E(l.url) + '" target="_blank" rel="noopener">' + E(l.label) + '</a>').join('') + '</div>' : '');
   }
   const x = v.x, s = x.summary || {}, key = 'v' + x.id;
   const st = STATUS_TXT[x.status] || [x.status, 'p-gray'];
@@ -560,8 +563,55 @@ function visitDetail(id) {
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="savevisit" data-v="' + x.id + '"' + (S.busy[key] ? ' disabled' : '') + '>저장</button></div>' +
     '<label class="f">받아쓰기 전문' + (x.transcript ? ' (' + x.transcript.length.toLocaleString() + '자)' : '') + '</label><textarea id="ve-tr" class="in" rows="8">' + E(x.transcript || '') + '</textarea>' +
     '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="savetr" data-v="' + x.id + '">받아쓰기 저장</button><span class="muted small">고친 뒤 "요약만 다시"를 누르면 고친 글로 다시 요약해요.</span></div>' +
+    docsSection(v) +
     '<div class="card" style="margin-top:22px;border-color:#FFD4D6"><h2 style="color:var(--red2)">완전 삭제</h2><div class="muted small" style="margin-bottom:10px">기록과 녹음 파일을 서버에서 지웁니다. 변경 이력에는 기록 내용이 남지만 녹음 파일은 되살릴 수 없어요.</div><button class="btn red" data-act="purge" data-v="' + x.id + '">완전 삭제</button></div>';
 }
+// 진료 자료: 앱 카드의 자료 버튼으로 보이는 글·사진. 원래 기록은 날짜로, 앱에서 추가한 기록은 id로 묶는다.
+function docsOf(v) { return S.docs.filter(d => v.src === 'base' ? (!d.visit_id && d.visit_date === v.date) : d.visit_id === v.x.id); }
+function docsSection(v) {
+  const list = docsOf(v), ref = v.src === 'base' ? 'b:' + v.date : 'd:' + v.x.id;
+  const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+  const dv = S.docView;
+  return '<label class="f">자료 (앱 카드에서 열어 봐요)</label>' +
+    (list.length ? list.map(d => '<div class="row" style="margin-bottom:6px"><input class="in" style="flex:1" data-act="docname" data-v="' + d.id + '" value="' + E(d.label) + '">' +
+      '<span class="muted small nw">' + (d.kind === 'image' ? '사진' : '글') + ' · ' + size(d.size_bytes) + '</span>' +
+      '<button class="btn sm" data-act="docview" data-v="' + d.id + '">' + (dv && dv.id === d.id ? '접기' : '보기') + '</button>' +
+      '<button class="btn sm red" data-act="docdel" data-v="' + d.id + '">지우기</button></div>' +
+      (dv && dv.id === d.id ? (dv.body == null ? '<div class="muted small" style="margin-bottom:8px">불러오는 중…</div>' : d.kind === 'image' ? '<img src="' + E(dv.body) + '" style="display:block;max-width:100%;border-radius:8px;border:1px solid var(--line);margin-bottom:10px">' : '<pre class="box" style="white-space:pre-wrap;max-height:420px;overflow:auto;margin:0 0 10px">' + E(dv.body) + '</pre>') : '')).join('')
+      : '<div class="muted small">연결된 자료가 없어요.</div>') +
+    '<div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">' + (S.busy.doc ? '올리는 중…' : '사진·글 파일 올리기') + '<input type="file" accept="image/*,.txt,text/plain" data-act="docup" data-v="' + ref + '" style="display:none"></label>' +
+    '<span class="muted small">사진은 긴 쪽 2000px로 줄여 DB에 저장해요. 이름은 칸에서 바로 고칠 수 있어요.</span></div>';
+}
+// 사진을 긴 쪽 maxSide px JPEG data URL로 줄인다
+function shrinkImage(file, maxSide) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const r = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
+      const g = c.getContext('2d'); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('사진을 읽지 못했어요. JPG나 PNG로 바꿔 올려 주세요.')); };
+    img.src = url;
+  });
+}
+async function uploadDoc(ref, file) {
+  const isImg = /^image\//.test(file.type);
+  const isTxt = file.type === 'text/plain' || /\.txt$/i.test(file.name);
+  if (!isImg && !isTxt) throw new Error('사진이나 .txt 파일만 올릴 수 있어요.');
+  const def = isImg ? '결과지 사진' : file.name.replace(/\.[^.]+$/, '');
+  const label = prompt('앱에 보일 자료 이름', def);
+  if (label === null) return;
+  const body = isImg ? await shrinkImage(file, 2000) : await file.text();
+  const [t, id] = [ref.slice(0, 1), ref.slice(2)];
+  const v = t === 'b' ? { date: id } : { date: (S.visits.find(x => x.id === id) || {}).date, id };
+  const n = S.docs.filter(d => t === 'b' ? (!d.visit_id && d.visit_date === v.date) : d.visit_id === id).length;
+  await jsend('/rest/v1/visit_docs', 'POST', { family: FAMILY, visit_date: v.date, visit_id: v.id || null, label: (label || def).trim() || def, kind: isImg ? 'image' : 'text', body, mime: isImg ? 'image/jpeg' : 'text/plain', size_bytes: new Blob([body]).size, sort: n });
+  await loadDocs(); loadLog().then(render).catch(() => {});
+  toast('자료를 올렸어요');
+}
+
 function newVisitDetail() {
   const f = S.newVisit || {};
   return '<div class="dh"><h3>새 진료 기록</h3></div>' +
@@ -757,8 +807,8 @@ function download(name, data) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 async function snapshot() {
-  const [vr, vs] = await Promise.all([jget('/rest/v1/vax_records?select=*&family=eq.' + FAMILY), jget('/rest/v1/visits?select=*&family=eq.' + FAMILY)]);
-  return { vax_records: vr, visits: vs };
+  const [vr, vs, vd] = await Promise.all([jget('/rest/v1/vax_records?select=*&family=eq.' + FAMILY), jget('/rest/v1/visits?select=*&family=eq.' + FAMILY), jget('/rest/v1/visit_docs?select=*&family=eq.' + FAMILY)]);
+  return { vax_records: vr, visits: vs, visit_docs: vd };
 }
 async function runProcess(id, stage) {
   const res = await api('/functions/v1/process-visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, stage }) });
@@ -796,6 +846,12 @@ async function revert(l) {
       const o = l.old_row;
       await setRec(k, { done: o.done, date: o.date, hospital: o.hospital, note: o.note }, true);
     }
+  } else if (l.tbl === 'visit_docs') {
+    const o = l.old_row, id = l.row_key;
+    if (l.op === 'INSERT') await jsend('/rest/v1/visit_docs?id=eq.' + id, 'DELETE', null, 'return=minimal');
+    else if (l.op === 'UPDATE') { const p = Object.assign({}, o); delete p.id; delete p.family; delete p.created_at; delete p.body; if (o.kind === 'text') p.body = o.body; await jsend('/rest/v1/visit_docs?id=eq.' + id, 'PATCH', p); }
+    else { if (o.kind === 'image') throw new Error('지운 사진은 이력에 본문이 없어 되살릴 수 없어요. 사진을 다시 올려 주세요.'); await jsend('/rest/v1/visit_docs', 'POST', o); }
+    await loadDocs();
   } else {
     const o = l.old_row, id = l.row_key;
     if (l.op === 'INSERT') await patchVisit(id, { deleted_at: new Date().toISOString() });
@@ -919,6 +975,13 @@ root.addEventListener('click', e => {
       break;
     }
     case 'askclear': if (confirm('물어볼 것 체크를 모두 해제할까요?')) guard('ak', async () => { for (const k of Object.keys(S.recs).filter(k => /^ask-/.test(k) && S.recs[k].done)) await setRec(k, { done: false, date: '' }, true); toast('모두 해제했어요'); }); break;
+    case 'docview': {
+      if (S.docView && S.docView.id === v) { S.docView = null; render(); break; }
+      S.docView = { id: v, body: null }; render();
+      jget('/rest/v1/visit_docs?select=body&id=eq.' + v).then(r => { if (S.docView && S.docView.id === v) { S.docView.body = r[0] ? r[0].body : '(자료가 없어요)'; render(); } }).catch(er => toast(String(er.message || er), true));
+      break;
+    }
+    case 'docdel': { const d = S.docs.find(x => x.id === v); if (d && confirm('"' + d.label + '" 자료를 지울까요?' + (d.kind === 'image' ? ' 사진은 변경 이력으로 되살릴 수 없어요.' : ' 변경 이력에서 되살릴 수 있어요.'))) guard('doc', async () => { await jsend('/rest/v1/visit_docs?id=eq.' + v, 'DELETE', null, 'return=minimal'); if (S.docView && S.docView.id === v) S.docView = null; await loadDocs(); loadLog().then(render).catch(() => {}); toast('지웠어요'); }); break; }
     case 'revert': { const l = S.log.find(x => String(x.id) === v); if (l && confirm('이 변경을 되돌릴까요?')) guard('rv', async () => { await revert(l); S.sel = null; toast('되돌렸어요'); }); break; }
     case 'unlock': if (confirm('최근 1시간의 실패 기록을 지워 잠김을 풉니다. 계속할까요?')) guard('ul', async () => { const since = new Date(Date.now() - 3600e3).toISOString(); await jsend('/rest/v1/pin_attempts?ok=eq.false&at=gte.' + encodeURIComponent(since), 'DELETE', null, 'return=minimal'); await loadPins(); toast('잠김을 풀었어요'); }); break;
     case 'backup': guard('bk', async () => { const label = prompt('백업 이름 (선택)', '관리자 화면에서 백업') ; if (label === null) return; const data = await snapshot(); await jsend('/rest/v1/backups', 'POST', { family: FAMILY, label: label || '', data }, 'return=minimal'); await loadBackups(); toast('백업했어요'); }); break;
@@ -947,6 +1010,8 @@ root.addEventListener('change', e => {
       await setRec(k, { note: JSON.stringify(note) });
     });
   }
+  else if (a === 'docup') { const f = t.files && t.files[0]; const ref = t.dataset.v; t.value = ''; if (f) guard('doc', () => uploadDoc(ref, f)); }
+  else if (a === 'docname') { const d = S.docs.find(x => x.id === t.dataset.v); const nv = t.value.trim(); if (d && nv && nv !== d.label) guard('doc', async () => { await jsend('/rest/v1/visit_docs?id=eq.' + d.id, 'PATCH', { label: nv, updated_at: new Date().toISOString() }); await loadDocs(); loadLog().then(render).catch(() => {}); toast('이름을 바꿨어요'); }); }
   else if (a === 'upaudio') { const f = t.files && t.files[0]; const id = t.dataset.v; if (f && confirm('이 파일로 녹음을 바꾸고 받아쓰기·요약을 다시 할까요?')) guard('v' + id, async () => { await uploadAudio(id, f); toast('올렸어요. 받아쓰기를 시작했어요.'); }); }
 });
 root.addEventListener('input', e => {
