@@ -49,6 +49,54 @@ async function loadProfile(admin: any, family: string): Promise<Profile> {
   return { birth, desc: birth ? `${birth}에 태어난 ${who}` : who, keywords: Array.isArray(d.FN_KEYWORDS) ? d.FN_KEYWORDS.map(String) : [] };
 }
 
+// ── API 사용량 기록 (api_usage 표) ──
+// 외부 API를 부를 때마다 성공·실패를 한 줄씩 남긴다. 숫자·모델명·짧은 오류 문구만 넣고 대화·받아쓴 글·이름은 넣지 않는다.
+// 기록이 실패해도(표가 없거나 느려도) 맞춤 항목 만들기는 그대로 진행한다.
+type Usage = {
+  service: "openai" | "anthropic" | "google_drive"; model?: string | null; ok: boolean; error?: string | null;
+  input_tokens?: number | null; output_tokens?: number | null; cache_read_tokens?: number | null; cache_write_tokens?: number | null;
+  audio_seconds?: number | null; audio_seconds_source?: "api" | "file" | "estimate" | null;
+};
+type Log = (u: Usage) => Promise<void>;
+const nn = (x: unknown) => (typeof x === "number" && isFinite(x) && x >= 0 ? Math.round(x) : null);
+// deno-lint-ignore no-explicit-any
+function usageLogger(admin: any, base: { family: string; function_name: string; visit_id?: string | null }): Log {
+  return async (u) => {
+    try {
+      const row = { ...base, ...u, model: u.model ? String(u.model).slice(0, 80) : null, error: u.error ? String(u.error).slice(0, 200) : null };
+      const ins = Promise.resolve(admin.from("api_usage").insert(row)).then((r: { error?: { message?: string } }) => {
+        if (r?.error) console.error("api_usage insert", r.error.message);
+      });
+      await Promise.race([ins, new Promise((ok) => setTimeout(ok, 5000))]);
+    } catch (e) { console.error("api_usage insert", String(e)); }
+  };
+}
+// Anthropic 응답의 usage. 서버 쪽 대체 모델(fallbacks)이 돌았으면 usage.iterations에 시도마다 나오므로 시도별로 남긴다.
+// deno-lint-ignore no-explicit-any
+function claudeUsage(res: any, requested: string): Usage[] {
+  const ok = res?.stop_reason !== "refusal" && res?.stop_reason !== "max_tokens";
+  const err = ok ? null : String(res?.stop_reason);
+  // deno-lint-ignore no-explicit-any
+  const row = (u: any, model: string, okk: boolean, e: string | null): Usage => ({
+    service: "anthropic", model, ok: okk, error: e,
+    input_tokens: nn(u?.input_tokens), output_tokens: nn(u?.output_tokens),
+    cache_read_tokens: nn(u?.cache_read_input_tokens), cache_write_tokens: nn(u?.cache_creation_input_tokens),
+  });
+  const its = Array.isArray(res?.usage?.iterations) ? res.usage.iterations : [];
+  if (its.length > 1) {
+    // deno-lint-ignore no-explicit-any
+    return its.map((it: any, i: number) => {
+      const last = i === its.length - 1;
+      const model = String(it?.model ?? (last ? res?.model : null) ?? (it?.type === "fallback_message" ? "fallback" : requested));
+      return row(it, model, last ? ok : false, last ? err : "refusal, fallback");
+    });
+  }
+  return [row(res?.usage, String(res?.model ?? requested), ok, err)];
+}
+// SDK 오류에서 상태 코드와 종류만 뽑는다
+// deno-lint-ignore no-explicit-any
+const apiErr = (e: any) => (e?.status ? "HTTP " + e.status + (e?.error?.error?.type ? " " + e.error.error.type : "") : String(e?.name || "error")).slice(0, 120);
+
 const system = (p: Profile) => `너는 소아과 진료 기록을 읽고 부모에게 '바로 병원에 갈 증상'을 알려 주는 도우미다. 아기는 ${p.desc}이다.
 규칙:
 - 카드에는 이미 기본 항목(모든 아기에게 해당하는 응급 증상)이 고정으로 있다. 너는 지율이 기록에서만 나오는 맞춤 항목을 0~3개 쓴다.
@@ -84,8 +132,10 @@ Deno.serve(async (req) => {
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "API 키가 설정되지 않았어요." }, 500);
   try {
     const client = new Anthropic();
+    const MODEL = "claude-opus-5-5";
+    const log = usageLogger(admin, { family, function_name: "urgent-care" });
     const res = await client.beta.messages.create({
-      model: "claude-opus-5-5",
+      model: MODEL,
       max_tokens: 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -96,7 +146,11 @@ Deno.serve(async (req) => {
         content: `오늘: ${body.today || new Date().toISOString().slice(0, 10)}\n\n카드의 기본 항목(고정, 겹치지 않게):\n${(body.base || []).map((t) => "- " + t).join("\n")}\n\n<기록>\n${ctx}\n</기록>\n\n맞춤 항목을 규칙대로 만들어 줘.`,
       }],
     // deno-lint-ignore no-explicit-any
-    } as any);
+    } as any).catch(async (e: unknown) => {
+      await log({ service: "anthropic", model: MODEL, ok: false, error: apiErr(e) });
+      throw e;
+    });
+    for (const u of claudeUsage(res, MODEL)) await log(u);
     if (res.stop_reason === "refusal") throw new Error("목록을 만들지 못했어요 (거절됨).");
     // deno-lint-ignore no-explicit-any
     const text = (res.content as any[]).filter((b) => b.type === "text").map((b) => b.text).join("");

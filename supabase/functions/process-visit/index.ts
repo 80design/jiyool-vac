@@ -58,15 +58,114 @@ const system = (p: Profile) => `너는 부모가 소아과 진료실에서 녹�
 - 각 항목은 한 문장 안팎으로 짧게 쓴다.
 - 의사의 판단과 부모의 말은 구분한다. 진단을 새로 추측하지 않는다.`;
 
+// ── API 사용량 기록 (api_usage 표) ──
+// 외부 API를 부를 때마다 성공·실패를 한 줄씩 남긴다. 숫자·모델명·짧은 오류 문구만 넣고 대화·받아쓴 글·이름은 넣지 않는다.
+// 기록이 실패해도(표가 없거나 느려도) 받아쓰기·요약은 그대로 진행한다.
+type Usage = {
+  service: "openai" | "anthropic" | "google_drive"; model?: string | null; ok: boolean; error?: string | null;
+  input_tokens?: number | null; output_tokens?: number | null; cache_read_tokens?: number | null; cache_write_tokens?: number | null;
+  audio_seconds?: number | null; audio_seconds_source?: "api" | "file" | "estimate" | null;
+};
+type Log = (u: Usage) => Promise<void>;
+const nn = (x: unknown) => (typeof x === "number" && isFinite(x) && x >= 0 ? Math.round(x) : null);
+// deno-lint-ignore no-explicit-any
+function usageLogger(admin: any, base: { family: string; function_name: string; visit_id?: string | null }): Log {
+  return async (u) => {
+    try {
+      const row = { ...base, ...u, model: u.model ? String(u.model).slice(0, 80) : null, error: u.error ? String(u.error).slice(0, 200) : null };
+      const ins = Promise.resolve(admin.from("api_usage").insert(row)).then((r: { error?: { message?: string } }) => {
+        if (r?.error) console.error("api_usage insert", r.error.message);
+      });
+      await Promise.race([ins, new Promise((ok) => setTimeout(ok, 5000))]);
+    } catch (e) { console.error("api_usage insert", String(e)); }
+  };
+}
+// Anthropic 응답의 usage. 서버 쪽 대체 모델(fallbacks)이 돌았으면 usage.iterations에 시도마다 나오므로 시도별로 남긴다.
+// deno-lint-ignore no-explicit-any
+function claudeUsage(res: any, requested: string): Usage[] {
+  const ok = res?.stop_reason !== "refusal" && res?.stop_reason !== "max_tokens";
+  const err = ok ? null : String(res?.stop_reason);
+  // deno-lint-ignore no-explicit-any
+  const row = (u: any, model: string, okk: boolean, e: string | null): Usage => ({
+    service: "anthropic", model, ok: okk, error: e,
+    input_tokens: nn(u?.input_tokens), output_tokens: nn(u?.output_tokens),
+    cache_read_tokens: nn(u?.cache_read_input_tokens), cache_write_tokens: nn(u?.cache_creation_input_tokens),
+  });
+  const its = Array.isArray(res?.usage?.iterations) ? res.usage.iterations : [];
+  if (its.length > 1) {
+    // deno-lint-ignore no-explicit-any
+    return its.map((it: any, i: number) => {
+      const last = i === its.length - 1;
+      const model = String(it?.model ?? (last ? res?.model : null) ?? (it?.type === "fallback_message" ? "fallback" : requested));
+      return row(it, model, last ? ok : false, last ? err : "refusal, fallback");
+    });
+  }
+  return [row(res?.usage, String(res?.model ?? requested), ok, err)];
+}
+// SDK 오류에서 상태 코드와 종류만 뽑는다
+// deno-lint-ignore no-explicit-any
+const apiErr = (e: any) => (e?.status ? "HTTP " + e.status + (e?.error?.error?.type ? " " + e.error.error.type : "") : String(e?.name || "error")).slice(0, 120);
+
+// 녹음 길이(초). 받아쓰기 응답에 길이가 없을 때(토큰으로 usage가 오는 모델) 파일 머리에서 읽는다.
+// mp4/m4a는 mvhd(조각 mp4는 mehd), wav는 data 크기, webm은 Info의 Duration. 못 읽으면 앱 녹음 비트레이트(64kbps)로 추정한다.
+function audioDuration(b: Uint8Array): { s: number; src: "file" | "estimate" } | null {
+  try {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const str = (i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n));
+    const find = (sig: number[], from: number, to: number) => {
+      to = Math.min(to, b.length - sig.length);
+      outer: for (let i = from; i <= to; i++) { for (let j = 0; j < sig.length; j++) if (b[i + j] !== sig[j]) continue outer; return i; }
+      return -1;
+    };
+    const good = (s: number) => isFinite(s) && s > 0 && s < 6 * 3600;
+    if (b.length > 12 && str(4, 4) === "ftyp") {
+      const mv = find([0x6d, 0x76, 0x68, 0x64], 0, b.length); // mvhd
+      if (mv >= 4 && mv + 36 <= b.length) {
+        const v1 = b[mv + 4] === 1;
+        const ts = dv.getUint32(mv + (v1 ? 24 : 16));
+        const du = v1 ? Number(dv.getBigUint64(mv + 28)) : dv.getUint32(mv + 20);
+        if (ts > 0 && du > 0 && du !== 0xffffffff && good(du / ts)) return { s: du / ts, src: "file" };
+        const me = find([0x6d, 0x65, 0x68, 0x64], mv, b.length); // mehd
+        if (ts > 0 && me >= 0 && me + 20 <= b.length) {
+          const fd = b[me + 4] === 1 ? Number(dv.getBigUint64(me + 8)) : dv.getUint32(me + 8);
+          if (good(fd / ts)) return { s: fd / ts, src: "file" };
+        }
+      }
+    } else if (b.length > 44 && str(0, 4) === "RIFF" && str(8, 4) === "WAVE") {
+      const rate = dv.getUint32(28, true);
+      for (let i = 12; i + 8 <= b.length;) {
+        const sz = dv.getUint32(i + 4, true);
+        if (str(i, 4) === "data") { const s = Math.min(sz, b.length - i - 8) / rate; if (rate > 0 && good(s)) return { s, src: "file" }; break; }
+        i += 8 + sz + (sz % 2);
+      }
+    } else if (b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) {
+      const lim = Math.min(b.length, 65536);
+      let scale = 1e6;
+      const t = find([0x2a, 0xd7, 0xb1], 0, lim);
+      if (t >= 0) { const n = b[t + 3] & 0x0f; if (b[t + 3] >= 0x81 && b[t + 3] <= 0x88) { let x = 0; for (let k = 0; k < n; k++) x = x * 256 + b[t + 4 + k]; if (x > 0) scale = x; } }
+      const d = find([0x44, 0x89], 0, lim);
+      if (d >= 0 && (b[d + 2] === 0x84 || b[d + 2] === 0x88)) {
+        const raw = b[d + 2] === 0x84 ? dv.getFloat32(d + 3) : dv.getFloat64(d + 3);
+        const s = raw * scale / 1e9;
+        if (good(s)) return { s, src: "file" };
+      }
+    }
+    if (b.length > 0) return { s: b.length * 8 / 64000, src: "estimate" };
+  } catch (e) { console.error("audioDuration", String(e)); }
+  return null;
+}
+
 function ageAt(BIRTH: string, date: string) {
   const b = new Date(BIRTH + "T00:00:00"), d = new Date(date + "T00:00:00");
   return Math.round((d.getTime() - b.getTime()) / 86400000);
 }
 
-async function transcribe(blob: Blob, mime: string, extra: string[]) {
+async function transcribe(blob: Blob, mime: string, extra: string[], log: Log) {
   const key = Deno.env.get("OPENAI_API_KEY");
   if (!key) throw new Error("받아쓰기 API 키가 설정되지 않았어요.");
   const ext = /mp4|m4a|aac/.test(mime) ? "m4a" : /webm/.test(mime) ? "webm" : /ogg/.test(mime) ? "ogg" : /wav/.test(mime) ? "wav" : /mpeg|mp3/.test(mime) ? "mp3" : "m4a";
+  let dur: { s: number; src: "file" | "estimate" } | null = null;
+  try { dur = audioDuration(new Uint8Array(await blob.arrayBuffer())); } catch (e) { console.error("audio length", String(e)); }
   const send = async (model: string) => {
     const fd = new FormData();
     fd.append("model", model);
@@ -79,12 +178,39 @@ async function transcribe(blob: Blob, mime: string, extra: string[]) {
     } else {
       fd.append("language", "ko");
     }
-    const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-      method: "POST", headers: { Authorization: "Bearer " + key }, body: fd,
-    });
+    let res: Response;
+    try {
+      res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+        method: "POST", headers: { Authorization: "Bearer " + key }, body: fd,
+      });
+    } catch (e) {
+      await log({ service: "openai", model, ok: false, error: "network " + String((e as Error)?.name || "error") });
+      throw e;
+    }
     const txt = await res.text();
-    if (!res.ok) throw new Error(model + " " + res.status + " " + txt.slice(0, 200));
-    return String(JSON.parse(txt).text ?? "");
+    if (!res.ok) {
+      let code = "";
+      try { code = String(JSON.parse(txt)?.error?.code || JSON.parse(txt)?.error?.type || ""); } catch { /* not json */ }
+      await log({ service: "openai", model, ok: false, error: ("HTTP " + res.status + " " + code).trim() });
+      throw new Error(model + " " + res.status + " " + txt.slice(0, 200));
+    }
+    // deno-lint-ignore no-explicit-any
+    let j: any;
+    try { j = JSON.parse(txt); } catch (e) {
+      await log({ service: "openai", model, ok: false, error: "bad json" });
+      throw e;
+    }
+    // usage: {type:"duration", seconds} 또는 {type:"tokens", input_tokens, output_tokens, ...} (OpenAI API 문서)
+    const u = j?.usage;
+    const api = u?.type === "duration" && typeof u.seconds === "number" ? u.seconds : null;
+    await log({
+      service: "openai", model, ok: true,
+      input_tokens: u?.type === "tokens" ? nn(u.input_tokens) : null,
+      output_tokens: u?.type === "tokens" ? nn(u.output_tokens) : null,
+      audio_seconds: api != null ? Math.round(api * 100) / 100 : dur ? Math.round(dur.s * 100) / 100 : null,
+      audio_seconds_source: api != null ? "api" : dur ? dur.src : null,
+    });
+    return String(j.text ?? "");
   };
   try { return await send("gpt-transcribe"); }
   catch (e) {
@@ -93,11 +219,12 @@ async function transcribe(blob: Blob, mime: string, extra: string[]) {
   }
 }
 
-async function summarize(transcript: string, v: Record<string, string>, p: Profile) {
+async function summarize(transcript: string, v: Record<string, string>, p: Profile, log: Log) {
   if (!Deno.env.get("ANTHROPIC_API_KEY")) throw new Error("요약 API 키가 설정되지 않았어요.");
   const client = new Anthropic();
+  const MODEL = "claude-opus-5-5";
   const res = await client.beta.messages.create({
-    model: "claude-opus-5-5",
+    model: MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -108,7 +235,11 @@ async function summarize(transcript: string, v: Record<string, string>, p: Profi
       content: `진료일: ${v.date} (생후 ${ageAt(p.birth, v.date)}일)\n병원: ${v.hospital || "(입력 없음)"}\n종류: ${v.kind}\n부모가 적은 제목: ${v.title || "(없음)"}\n\n<녹취>\n${transcript}\n</녹취>\n\n위 녹취를 규칙대로 정리해 줘.`,
     }],
   // deno-lint-ignore no-explicit-any
-  } as any);
+  } as any).catch(async (e: unknown) => {
+    await log({ service: "anthropic", model: MODEL, ok: false, error: apiErr(e) });
+    throw e;
+  });
+  for (const u of claudeUsage(res, MODEL)) await log(u);
   if (res.stop_reason === "refusal") throw new Error("요약을 만들지 못했어요 (거절됨).");
   if (res.stop_reason === "max_tokens") throw new Error("요약이 너무 길어 중간에 끊겼어요.");
   // deno-lint-ignore no-explicit-any
@@ -140,6 +271,7 @@ Deno.serve(async (req) => {
   const set = (patch: Record<string, unknown>) =>
     admin.from("visits").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
 
+  const log = usageLogger(admin, { family, function_name: "process-visit", visit_id: id });
   const work = async () => {
     try {
       if (stage === "transcribe") {
@@ -147,7 +279,7 @@ Deno.serve(async (req) => {
         const { data: file, error } = await admin.storage.from("visit-audio").download(v.audio_path);
         if (error || !file) throw new Error("녹음 파일을 열지 못했어요.");
         if (file.size > 25 * 1024 * 1024) throw new Error("녹음 파일이 25MB보다 커서 받아쓸 수 없어요.");
-        const text = await transcribe(file, v.audio_mime || file.type, (await loadProfile(admin, family)).keywords);
+        const text = await transcribe(file, v.audio_mime || file.type, (await loadProfile(admin, family)).keywords, log);
         if (!text.trim()) throw new Error("녹음에서 말소리를 찾지 못했어요.");
         await set({ status: "summarizing", transcript: text });
         // 드라이브 백업은 별도 함수가 맡는다. 실패해도 받아쓰기와 요약은 계속 진행한다.
@@ -165,7 +297,7 @@ Deno.serve(async (req) => {
       } else {
         if (!v.transcript) throw new Error("받아쓴 글이 없어요.");
         await set({ status: "summarizing", error: null });
-        const s = await summarize(v.transcript, v, await loadProfile(admin, family));
+        const s = await summarize(v.transcript, v, await loadProfile(admin, family), log);
         await set({ status: "done", summary: s, title: v.title || s.title || "" });
       }
     } catch (e) {
