@@ -106,10 +106,6 @@ label.f{display:block;color:var(--t3);font-size:12.5px;margin:12px 0 5px}
 .login .card{width:380px;text-align:center;padding:36px 32px}
 .gbtn{margin-top:20px;width:100%;height:46px;border:1px solid var(--l1);border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;gap:10px;font-size:15px;font-weight:700;color:#191F28;cursor:pointer}
 .gbtn:disabled{opacity:.5}
-.dots{display:flex;gap:14px;justify-content:center;margin:22px 0 8px}
-.dots i{width:14px;height:14px;border-radius:99px;background:var(--l1)}
-.dots i.f{background:var(--blue)}
-.pinin{position:absolute;opacity:0;pointer-events:none}
 .chart svg{display:block;width:100%;height:auto}
 .legend{display:flex;gap:14px;color:var(--t4);font-size:12px;margin-top:6px}
 .itemed{border:1px solid var(--l1);border-radius:12px;padding:10px 12px;margin-top:10px;background:#fff}
@@ -131,9 +127,8 @@ let K = null, KF = null;
 const FAMILY = 'jiyul';
 const AUTH_KEY = 'vaxbook-auth';
 const CLIENT = 'jiyool-admin';
-// 구글 로그인(PKCE, 앱과 같은 방식). 두 사람 모두 구글 로그인 확인 뒤 PIN_LOGIN 을 false 로 바꾼다.
+// 구글 로그인(PKCE, 앱과 같은 방식).
 const OAUTH_KEY = 'vaxbook-oauth';
-const PIN_LOGIN = true;
 const b64u = a => btoa(String.fromCharCode.apply(null, Array.from(a))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const jwtClaims = tok => { try { return JSON.parse(decodeURIComponent(escape(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return {}; } };
 const hasFamily = tok => !!((jwtClaims(tok).app_metadata || {}).family);
@@ -162,10 +157,10 @@ async function loadPrivate() {
 // ── 상태 ──
 const S = {
   page: 'home', sel: null, toast: null,
-  rows: [], recs: {}, visits: [], docs: [], docView: null, log: [], backups: [], pins: [], files: [],
+  rows: [], recs: {}, visits: [], docs: [], docView: null, log: [], backups: [], files: [],
   loaded: false, loadErr: '',
   vFilter: '전체', vKind: '전체', logFilter: '전체', newVisit: null,
-  audio: {}, busy: {}, msg: {}, pin: '', pinErr: '', pinBusy: false,
+  audio: {}, busy: {}, msg: {}, pinErr: '', pinBusy: false,
   growNew: null, cardEdit: null
 };
 
@@ -239,21 +234,6 @@ async function jsend(path, method, body, prefer) {
   const t = await res.text();
   return t ? JSON.parse(t) : null;
 }
-async function pinSubmit(pin) {
-  S.pinBusy = true; S.pinErr = ''; render();
-  try {
-    const res = await fetch(K.FN_URL + 'pin-login', { method: 'POST', headers: { apikey: K.SUPA_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j.access_token) {
-      const left = typeof j.left === 'number' && j.left > 0 ? ' (' + j.left + '번 남음)' : '';
-      S.pinErr = (j.error || '로그인하지 못했어요.') + left;
-    } else {
-      saveAuth({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at });
-      loadAll();
-    }
-  } catch (e) { S.pinErr = '연결하지 못했어요. 인터넷을 확인해 주세요.'; }
-  S.pinBusy = false; S.pin = ''; render();
-}
 
 async function startGoogle() {
   try {
@@ -297,7 +277,6 @@ async function loadVisits() { S.visits = await jget('/rest/v1/visits?select=*&fa
 async function loadDocs() { S.docs = await jget('/rest/v1/visit_docs?select=id,visit_date,visit_id,label,kind,mime,size_bytes,sort,created_at&family=eq.' + FAMILY + '&order=sort.asc,created_at.asc'); }
 async function loadLog() { S.log = await jget('/rest/v1/admin_log?select=*&order=id.desc&limit=500'); }
 async function loadBackups() { S.backups = await jget('/rest/v1/backups?select=id,made_at,label&family=eq.' + FAMILY + '&order=id.desc'); }
-async function loadPins() { S.pins = await jget('/rest/v1/pin_attempts?select=*&order=id.desc&limit=200'); }
 async function loadFiles() {
   const res = await api('/storage/v1/object/list/visit-audio', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: FAMILY, limit: 1000, sortBy: { column: 'created_at', order: 'desc' } }) });
   if (!res.ok) throw new Error('녹음 파일 목록을 불러오지 못했어요 (' + res.status + ')');
@@ -306,7 +285,7 @@ async function loadFiles() {
 async function loadAll() {
   try {
     await loadPrivate();
-    await Promise.all([loadRecs(), loadVisits(), loadDocs(), loadLog(), loadBackups(), loadPins(), loadFiles()]);
+    await Promise.all([loadRecs(), loadVisits(), loadDocs(), loadLog(), loadBackups(), loadFiles()]);
     S.loaded = true; S.loadErr = '';
   } catch (e) { S.loadErr = String(e.message || e); }
   render();
@@ -442,18 +421,6 @@ function parseSecText(txt) {
   return out;
 }
 
-// ── 로그인 시도 상태 ──
-function lockState() {
-  const now = Date.now();
-  const fails = S.pins.filter(p => !p.ok);
-  const f15 = {};
-  fails.filter(p => now - new Date(p.at) < 15 * 60e3).forEach(p => { f15[p.ip] = (f15[p.ip] || 0) + 1; });
-  const lockedIps = Object.keys(f15).filter(ip => f15[ip] >= 5);
-  const all60 = fails.filter(p => now - new Date(p.at) < 60 * 60e3).length;
-  const day = fails.filter(p => now - new Date(p.at) < 24 * 3600e3).length;
-  return { lockedIps, all60, globalLock: all60 >= 30, day, locked: lockedIps.length > 0 || all60 >= 30 };
-}
-
 // ── 변경 이력 표시 ──
 function keyLabel(l) {
   const k = l.row_key || '';
@@ -509,12 +476,12 @@ function render() {
   if (!K) return;
   // 저장하지 않고 고치던 칸은 다시 그려도 남긴다 (같은 항목을 보고 있을 때만)
   const dirty = {};
-  if (render.lastSel === S.sel) root.querySelectorAll('input[id],textarea[id]').forEach(el => { if (el.id !== 'pinin' && el.type !== 'file' && el.type !== 'checkbox' && el.value !== el.defaultValue) dirty[el.id] = el.value; });
+  if (render.lastSel === S.sel) root.querySelectorAll('input[id],textarea[id]').forEach(el => { if (el.type !== 'file' && el.type !== 'checkbox' && el.value !== el.defaultValue) dirty[el.id] = el.value; });
   render.lastSel = S.sel;
   let html;
   if (!auth()) html = loginView();
   else {
-    const issues = S.visits.filter(x => x.status === 'error' && !x.deleted_at).length + (lockState().locked ? 1 : 0);
+    const issues = S.visits.filter(x => x.status === 'error' && !x.deleted_at).length;
     const det = S.loaded ? detailView() : '';
     html = '<div class="app"><aside class="side"><div class="brand"><img src="apple-touch-icon.png" alt=""><div><b>지율이 수첩</b><small>관리자 화면</small></div></div><nav class="nav">' +
       PAGES.map(([id, t]) => '<button data-act="page" data-v="' + id + '" class="' + (S.page === id ? 'on' : '') + '"><span>' + t + '</span>' + (id === 'home' && issues ? '<span class="cnt">' + issues + '</span>' : '') + '</button>').join('') +
@@ -529,15 +496,11 @@ function render() {
   const d = root.querySelector('.detail'); if (d) d.scrollTop = scrollD;
   const mb = root.querySelector('.modal-b'); if (mb) mb.scrollTop = scrollM;
   if (focusId) { const el = document.getElementById(focusId); if (el) { el.focus(); if (selStart != null && el.setSelectionRange) try { el.setSelectionRange(selStart, selStart); } catch (e) {} } }
-  if (!auth() && PIN_LOGIN) { const p = document.getElementById('pinin'); if (p) p.focus(); }
   root.querySelectorAll('[data-audio]').forEach(a => { if (!a.src && S.audio[a.dataset.audio]) a.src = S.audio[a.dataset.audio]; });
 }
 function loginView() {
   return '<div class="login"><div class="card"><img src="apple-touch-icon.png" alt="" style="width:56px;height:56px;border-radius:14px"><h1 style="font-size:20px;margin:14px 0 4px">지율이 수첩 관리</h1><div class="muted">가족 구글 계정으로 로그인해 주세요</div>' +
     '<button class="gbtn" data-act="google"' + (S.pinBusy ? ' disabled' : '') + '><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>Google로 로그인</button>' +
-    (PIN_LOGIN ? '<div class="muted small" style="margin-top:18px">또는 앱과 같은 비밀번호 4자리</div>' +
-    '<input id="pinin" class="pinin" inputmode="numeric" maxlength="4" autocomplete="off" value="' + E(S.pin) + '"' + (S.pinBusy ? ' disabled' : '') + '>' +
-    '<div class="dots" data-act="focuspin">' + [0, 1, 2, 3].map(i => '<i class="' + (i < S.pin.length ? 'f' : '') + '"></i>').join('') + '</div>' : '') +
     '<div class="small ' + (S.pinErr ? '' : 'muted') + '" style="min-height:20px;color:' + (S.pinErr ? 'var(--red2)' : '') + '">' + E(S.pinBusy ? '확인 중…' : S.pinErr) + '</div></div></div>';
 }
 function head(t, sub, right) { return '<div class="head"><div><h1>' + t + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div><div class="row">' + (right || '') + '</div></div>'; }
@@ -554,19 +517,16 @@ function homeView() {
   const err = S.visits.filter(x => x.status === 'error' && !x.deleted_at);
   const prog = S.visits.filter(x => inProgress(x) && !x.deleted_at);
   const hidden = allVisits().filter(v => v.hidden);
-  const ls = lockState();
   const todo = [];
   err.forEach(x => todo.push('<tr class="click" data-act="goto" data-p="visits" data-id="' + x.id + '"><td>' + pill('실패', 'p-red') + '</td><td>' + E(dot(x.date) + ' ' + (x.title || x.kind)) + '</td><td class="muted small">' + E(x.error || '') + '</td></tr>'));
   prog.forEach(x => todo.push('<tr class="click" data-act="goto" data-p="visits" data-id="' + x.id + '"><td>' + pill(STATUS_TXT[x.status][0], 'p-org') + '</td><td>' + E(dot(x.date) + ' ' + (x.title || x.kind)) + '</td><td class="muted small">진행 중</td></tr>'));
-  if (ls.locked) todo.push('<tr class="click" data-act="page" data-v="sys"><td>' + pill('잠김', 'p-red') + '</td><td>로그인이 잠겨 있어요</td><td class="muted small">' + (ls.globalLock ? '1시간 실패 ' + ls.all60 + '회' : '잠긴 곳 ' + ls.lockedIps.length + '곳') + '</td></tr>');
   if (hidden.length) todo.push('<tr class="click" data-act="goto" data-p="visits" data-f="숨긴 것"><td>' + pill('숨김', 'p-gray') + '</td><td>숨긴 진료 기록 ' + hidden.length + '건</td><td class="muted small">되돌리려면 진료 기록에서 선택</td></tr>');
   const recent = S.log.slice(0, 10);
   return head('개요', '오늘 ' + dot(todayISO()) + ' · 지율이 ' + ageAt(todayISO()) + ' (생후 ' + daysOld(todayISO()) + '일)') +
-    '<div class="grid g4">' +
+    '<div class="grid g3">' +
     '<div class="card stat"><div class="k">다음 접종</div><div class="v">' + (nd ? E(dot(nd.date)) : '-') + '</div><div class="s">' + (nd ? (nd.diff === 0 ? '오늘' : nd.diff < 0 ? Math.abs(nd.diff) + '일 지남' : 'D-' + nd.diff) + ' · ' + E(nd.names.join(', ')) : '') + '</div></div>' +
     '<div class="card stat"><div class="k">다음 진료 (앱 상수)</div><div class="v">' + E(dot(K.MED_NEXT.date)) + '</div><div class="s">' + (mdiff >= 0 ? 'D-' + mdiff + ' · ' : '지남 · ') + E(K.MED_NEXT.title) + '</div></div>' +
     '<div class="card stat"><div class="k">진료 기록</div><div class="v">' + allVisits().filter(v => !v.hidden).length + '건</div><div class="s">앱에서 추가 ' + S.visits.filter(x => !x.deleted_at).length + ' · 숨김 ' + hidden.length + '</div></div>' +
-    '<div class="card stat"><div class="k">로그인</div><div class="v" style="color:' + (ls.locked ? 'var(--red2)' : '') + '">' + (ls.locked ? '잠김' : '정상') + '</div><div class="s">최근 24시간 실패 ' + ls.day + '회</div></div>' +
     '</div>' +
     '<div class="card"><h2>확인이 필요한 일</h2>' + (todo.length ? '<table>' + todo.join('') + '</table>' : '<div class="muted">지금은 없어요.</div>') + '</div>' +
     '<div class="card"><h2>최근 변경</h2>' + (recent.length ? '<table><tr><th>시각</th><th>대상</th><th>동작</th><th>누가</th></tr>' + recent.map(l => '<tr class="click" data-act="goto" data-p="log" data-id="' + l.id + '"><td class="small muted nw">' + fmtTs(l.at) + '</td><td>' + E(keyLabel(l)) + '</td><td>' + OP[l.op] + '</td><td class="small muted">' + E(ACTOR[l.actor] || l.actor) + '</td></tr>').join('') + '</table>' : '<div class="muted">변경 이력은 2026-12-12부터 쌓입니다. 아직 기록이 없어요.</div>') + '</div>';
@@ -850,23 +810,14 @@ function logDetail(id) {
 
 // ── 보안·백업 ──
 function sysView() {
-  const ls = lockState();
   const linked = {}; S.visits.forEach(v => { if (v.audio_path) linked[v.audio_path] = v; });
   const files = S.files.map(f => { const path = FAMILY + '/' + f.name; return { f, path, v: linked[path] }; });
   const orphan = files.filter(x => !x.v).length;
   const size = n => n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.round(n / 1024) + 'KB';
   return head('보안·백업', '') +
-    '<div class="grid g2">' +
-    '<div class="card"><div class="row"><h2 style="margin:0">로그인</h2><span class="sp"></span>' + (ls.locked ? pill('잠김', 'p-red') : pill('정상', 'p-blue')) + '</div>' +
-    '<p class="small muted" style="line-height:1.6">같은 곳에서 15분에 5번, 전체 1시간에 30번 틀리면 잠깁니다. 최근 1시간 실패 ' + ls.all60 + '회, 24시간 실패 ' + ls.day + '회.' + (ls.lockedIps.length ? ' 잠긴 곳: ' + ls.lockedIps.map(E).join(', ') : '') + '</p>' +
-    '<div class="row"><button class="btn' + (ls.locked ? ' pri' : '') + '" data-act="unlock">잠김 해제 (최근 1시간 실패 기록 지우기)</button></div>' +
-    '<p class="small muted" style="line-height:1.6;margin-bottom:0">비밀번호 4자리를 바꾸려면 Supabase 대시보드 > Edge Functions > Secrets의 FAMILY_PIN 값을 바꿉니다. 이미 로그인한 기기는 그대로 열려 있어요.</p></div>' +
     '<div class="card"><div class="row"><h2 style="margin:0">백업</h2><span class="sp"></span><button class="btn pri" data-act="backup">지금 백업</button><button class="btn" data-act="dlnow">지금 상태 내려받기</button></div>' +
     '<table style="margin-top:10px">' + (S.backups.length ? S.backups.map(b => '<tr><td class="small">' + fmtTs(b.made_at) + '</td><td>' + E(b.label) + '</td><td style="text-align:right"><button class="btn sm" data-act="dlbackup" data-v="' + b.id + '">내려받기</button></td></tr>').join('') : '<tr><td class="muted">백업이 없어요.</td></tr>') + '</table>' +
     '<p class="small muted" style="margin-bottom:0">백업은 Supabase backups 표에 접종·계측·기본정보(vax_records)와 진료(visits) 전체를 JSON으로 저장합니다. 녹음 파일은 들어가지 않아요.</p></div>' +
-    '</div>' +
-    '<div class="card"><div class="row"><h2 style="margin:0">로그인 기록</h2><span class="sp"></span><span class="small muted">최근 200건</span></div><div style="max-height:320px;overflow:auto;margin-top:8px"><table><tr><th>시각</th><th>접속한 곳(IP)</th><th>결과</th></tr>' +
-    (S.pins.length ? S.pins.map(p => '<tr><td class="small">' + fmtTs(p.at) + '</td><td class="mono">' + E(p.ip) + '</td><td>' + (p.ok ? pill('성공', 'p-blue') : pill('실패', 'p-red')) + '</td></tr>').join('') : '<tr><td colspan="3" class="muted">기록이 없어요.</td></tr>') + '</table></div></div>' +
     '<div class="card"><div class="row"><h2 style="margin:0">녹음 파일</h2><span class="sp"></span><span class="small muted">' + files.length + '개 · 연결 없음 ' + orphan + '개</span></div><table style="margin-top:8px"><tr><th>파일</th><th>크기</th><th>올린 때</th><th>연결된 진료</th><th></th></tr>' +
     (files.length ? files.map(x => '<tr><td class="mono">' + E(x.f.name) + '</td><td class="small">' + size((x.f.metadata || {}).size || 0) + '</td><td class="small muted">' + fmtTs(x.f.created_at) + '</td><td>' + (x.v ? '<a href="#" data-act="goto" data-p="visits" data-id="' + x.v.id + '">' + E(dot(x.v.date) + ' ' + (x.v.title || x.v.kind)) + '</a>' + (x.v.deleted_at ? ' ' + pill('숨김', 'p-gray') : '') : pill('연결 없음', 'p-org')) + '</td><td class="row" style="justify-content:flex-end"><button class="btn sm" data-act="dlfile" data-v="' + E(x.path) + '">내려받기</button>' + (x.v ? '' : '<button class="btn sm red" data-act="delfile" data-v="' + E(x.path) + '">지우기</button>') + '</td></tr>').join('') : '<tr><td colspan="5" class="muted">녹음 파일이 없어요.</td></tr>') + '</table>' +
     '<p class="small muted" style="margin-bottom:0">"연결 없음"은 녹음을 바꾸는 중에 남은 파일 등 어느 진료 기록에도 이어지지 않은 파일이에요. 진료 기록에 이어진 파일은 진료 기록을 완전 삭제할 때 함께 지웁니다.</p></div>';
@@ -957,7 +908,6 @@ root.addEventListener('click', e => {
     case 'reload': loadAll().then(() => toast('새로 불러왔어요')); break;
     case 'logout': if (confirm('이 기기에서 잠글까요? 같은 브라우저의 앱도 함께 잠겨요.')) { saveAuth(null); render(); } break;
     case 'google': startGoogle(); break;
-    case 'focuspin': { const p = document.getElementById('pinin'); if (p) p.focus(); break; }
     case 'vfilter': S.vFilter = v; render(); break;
     case 'vkind': S.vKind = v; render(); break;
     case 'logf': S.logFilter = v; render(); break;
@@ -1068,7 +1018,6 @@ root.addEventListener('click', e => {
     }
     case 'docdel': { const d = S.docs.find(x => x.id === v); if (d && confirm('"' + d.label + '" 자료를 지울까요?' + (d.kind === 'image' ? ' 사진은 변경 이력으로 되살릴 수 없어요.' : ' 변경 이력에서 되살릴 수 있어요.'))) guard('doc', async () => { await jsend('/rest/v1/visit_docs?id=eq.' + v, 'DELETE', null, 'return=minimal'); if (S.docView && S.docView.id === v) S.docView = null; await loadDocs(); loadLog().then(render).catch(() => {}); toast('지웠어요'); }); break; }
     case 'revert': { const l = S.log.find(x => String(x.id) === v); if (l && confirm('이 변경을 되돌릴까요?')) guard('rv', async () => { await revert(l); S.sel = null; toast('되돌렸어요'); }); break; }
-    case 'unlock': if (confirm('최근 1시간의 실패 기록을 지워 잠김을 풉니다. 계속할까요?')) guard('ul', async () => { const since = new Date(Date.now() - 3600e3).toISOString(); await jsend('/rest/v1/pin_attempts?ok=eq.false&at=gte.' + encodeURIComponent(since), 'DELETE', null, 'return=minimal'); await loadPins(); toast('잠김을 풀었어요'); }); break;
     case 'backup': guard('bk', async () => { const label = prompt('백업 이름 (선택)', '관리자 화면에서 백업') ; if (label === null) return; const data = await snapshot(); await jsend('/rest/v1/backups', 'POST', { family: FAMILY, label: label || '', data }, 'return=minimal'); await loadBackups(); toast('백업했어요'); }); break;
     case 'dlnow': guard('dl', async () => download('지율이수첩_' + todayISO() + '.json', Object.assign({ made_at: new Date().toISOString() }, await snapshot()))); break;
     case 'dlbackup': guard('dl', async () => { const r = await jget('/rest/v1/backups?select=*&id=eq.' + v); if (r[0]) download('지율이수첩_백업' + r[0].id + '_' + r[0].made_at.slice(0, 10) + '.json', r[0]); }); break;
@@ -1101,12 +1050,6 @@ root.addEventListener('change', e => {
 });
 root.addEventListener('input', e => {
   const t = e.target;
-  if (t.id === 'pinin') {
-    const d = t.value.replace(/\D/g, '').slice(0, 4);
-    S.pin = d; S.pinErr = '';
-    if (d.length === 4) pinSubmit(d); else render();
-    return;
-  }
   if (t.dataset.act === 'cein' && S.cardEdit) {
     const r = S.cardEdit.rows[Number(t.dataset.i)], f = t.dataset.f;
     r[f] = f === 'items' ? t.value.split('\n').map(s => s.trim()).filter(Boolean) : t.value;
