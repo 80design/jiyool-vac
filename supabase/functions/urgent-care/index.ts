@@ -97,6 +97,19 @@ function claudeUsage(res: any, requested: string): Usage[] {
 // deno-lint-ignore no-explicit-any
 const apiErr = (e: any) => (e?.status ? "HTTP " + e.status + (e?.error?.error?.type ? " " + e.error.error.type : "") : String(e?.name || "error")).slice(0, 120);
 
+// 관리·관찰 항목 중 닫힌 것('해결', '마무리')은 맞춤 항목의 근거가 아니므로 Claude에 보내기 전에 뺀다.
+// 앱의 COND_CLOSED와 같은 두 상태. 프롬프트 규칙에만 맡기지 않고 코드에서 거른다.
+const CLOSED_STATUS = ["해결", "마무리"];
+// deno-lint-ignore no-explicit-any
+function openOnly(ctx: any): any {
+  if (!ctx || typeof ctx !== "object" || !Array.isArray(ctx.conditions)) return ctx;
+  return {
+    ...ctx,
+    // deno-lint-ignore no-explicit-any
+    conditions: ctx.conditions.filter((c: any) => !CLOSED_STATUS.includes(String(c?.status ?? "").trim())),
+  };
+}
+
 const system = (p: Profile) => `너는 소아과 진료 기록을 읽고 부모에게 '바로 병원에 갈 증상'을 알려 주는 도우미다. 아기는 ${p.desc}이다.
 규칙:
 - 카드에는 이미 기본 항목(모든 아기에게 해당하는 응급 증상)이 고정으로 있다. 너는 지율이 기록에서만 나오는 맞춤 항목을 0~3개 쓴다.
@@ -121,7 +134,7 @@ Deno.serve(async (req) => {
   let body: { hash?: string; today?: string; base?: string[]; ctx?: unknown } = {};
   try { body = await req.json(); } catch { /* empty */ }
   const hash = String(body.hash ?? "").slice(0, 64);
-  const ctx = JSON.stringify(body.ctx ?? {});
+  const ctx = JSON.stringify(openOnly(body.ctx ?? {}));
   if (!hash || ctx.length < 10) return json({ error: "기록이 비어 있어요." }, 400);
   if (ctx.length > 120000) return json({ error: "기록이 너무 길어요." }, 413);
 
