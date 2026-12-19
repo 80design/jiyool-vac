@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { notify } from "./notify.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -299,10 +300,12 @@ Deno.serve(async (req) => {
         await set({ status: "summarizing", error: null });
         const s = await summarize(v.transcript, v, await loadProfile(admin, family), log);
         await set({ status: "done", summary: s, title: v.title || s.title || "" });
+        await notify(admin, family, { ...v, summary: s, title: v.title || s.title || "" }, "visit_done");
       }
     } catch (e) {
       console.error(stage, String(e));
       await set({ status: "error", error: String((e as Error).message ?? e).slice(0, 300) });
+      await notify(admin, family, v, "visit_error");
     }
   };
   EdgeRuntime.waitUntil(work());

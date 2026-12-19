@@ -1,0 +1,13 @@
+{
+  "name": "지율접종",
+  "short_name": "지율접종",
+  "lang": "ko",
+  "start_url": "/jiyool-vac/",
+  "scope": "/jiyool-vac/",
+  "display": "standalone",
+  "background_color": "#F2F4F6",
+  "theme_color": "#F9FAFB",
+  "icons": [
+    { "src": "/jiyool-vac/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}
