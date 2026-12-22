@@ -457,6 +457,7 @@ function keyLabel(l) {
   let m;
   if ((m = k.match(/^visit-hide-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 숨김 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if ((m = k.match(/^visit-edit-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 고침 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
+  if (/^rec-gap-/.test(k)) return '녹음 끊긴 구간';
   if ((m = k.match(/^info-(.+)$/))) return '기본정보 · ' + ((K.SECTIONS[m[1]] || {}).title || m[1]);
   if ((m = k.match(/^ask-(.+)$/))) return '물어볼 것 체크 · ' + askTitle(m[1]);
   if (/^grow-/.test(k)) { const r = l.new_row || l.old_row || {}; return '계측 · ' + dot(r.date); }
@@ -466,7 +467,7 @@ function keyLabel(l) {
 }
 function logGroup(l) {
   const k = l.row_key || '';
-  if (l.tbl === 'visits' || l.tbl === 'visit_docs' || /^visit-(hide|edit)-/.test(k)) return '진료';
+  if (l.tbl === 'visits' || l.tbl === 'visit_docs' || /^visit-(hide|edit)-|^rec-gap-/.test(k)) return '진료';
   if (/^info-|^ask-/.test(k)) return '기본정보';
   if (/^grow-/.test(k)) return '계측';
   return '접종';
