@@ -1,0 +1,19 @@
+{
+  "id": "/jiyool-vac/splash-test/b/",
+  "name": "시험 B",
+  "short_name": "시험 B",
+  "lang": "ko",
+  "start_url": "/jiyool-vac/splash-test/b/",
+  "scope": "/jiyool-vac/splash-test/b/",
+  "display": "standalone",
+  "background_color": "#12A150",
+  "theme_color": "#8A5A2B",
+  "icons": [
+    {
+      "src": "/jiyool-vac/splash-test/b/icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

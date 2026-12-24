@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="시험 B">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#8A5A2B">
+<link rel="apple-touch-icon" sizes="180x180" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="../img/red-640x1136.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="../img/red-750x1334.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1242x2208.png">
+<link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1125x2436.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="../img/red-828x1792.png">
+<link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1242x2688.png">
+<link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1170x2532.png">
+<link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1284x2778.png">
+<link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1179x2556.png">
+<link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1290x2796.png">
+<link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1206x2622.png">
+<link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1320x2868.png">
+<link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1260x2736.png">
+<link rel="apple-touch-startup-image" media="(device-width: 466px) and (device-height: 678px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1398x2034.png">
+<link rel="apple-touch-startup-image" media="(device-width: 626px) and (device-height: 890px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="../img/red-1878x2670.png">
+<title>시험 B</title>
+<script>
+// 정적 link 중 맞는 크기가 없을 때만, 이 기기의 실제 크기로 보라색 이미지를 만들어 한 개 더한다
+(function(){var l=document.querySelectorAll('link[rel="apple-touch-startup-image"]'),i;
+for(i=0;i<l.length;i++)if(matchMedia(l[i].media).matches)return;
+if(navigator.standalone===true)return;
+var w=Math.min(screen.width,screen.height),h=Math.max(screen.width,screen.height),r=devicePixelRatio||1,c=document.createElement('canvas'),x,k;
+c.width=Math.round(w*r);c.height=Math.round(h*r);x=c.getContext('2d');x.fillStyle='#8E24C8';x.fillRect(0,0,c.width,c.height);
+k=document.createElement('link');k.rel='apple-touch-startup-image';k.setAttribute('data-made','1');
+k.media='(device-width: '+w+'px) and (device-height: '+h+'px) and (-webkit-device-pixel-ratio: '+r+') and (orientation: portrait)';
+k.href=c.toDataURL('image/png');document.head.appendChild(k)})();
+</script>
+<style>
+html,body{margin:0;min-height:100%;background:#1E63E9}
+html.done,html.done body{background:#FFD400}
+body{font:20px/1.45 -apple-system,BlinkMacSystemFont,sans-serif;color:#222;padding:calc(env(safe-area-inset-top) + 20px) 20px 40px;box-sizing:border-box;word-break:keep-all}
+#fill{position:fixed;top:0;left:0;width:100%;overflow:hidden;font-size:1px;line-height:1px;color:transparent;pointer-events:none}
+#blue{font-size:44px;font-weight:700;color:#D6E4FF;margin-top:30vh;text-align:center}
+#out{display:none}.done #out{display:block}.done #blue{display:none}
+h1{font-size:30px;margin:0 0 12px}dt{font-size:16px;color:#5A4A00}dd{margin:0 0 12px;font-size:24px;font-weight:700}
+p,li{margin:0 0 10px}
+</style>
+<script>
+// 홈 화면에서 켰을 때만: 첫 그림 전 구간을 2초 늘려 그동안 무슨 색이 보이는지 눈으로 알게 한다
+window.__t0=performance.now();if(navigator.standalone===true){while(performance.now()-window.__t0<2000){}}
+</script>
+</head>
+<body>
+<div id="fill" aria-hidden="true">가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가가</div>
+<div id="blue">파랑</div>
+<div id="out"></div>
+<script>
+(function(){
+var app=navigator.standalone===true;
+function info(){
+  var ls=document.querySelectorAll('link[rel="apple-touch-startup-image"]'),hit=[],i,f,u=navigator.userAgent;
+  for(i=0;i<ls.length;i++)if(ls[i].media!=='not all'&&matchMedia(ls[i].media).matches){
+    f=ls[i].getAttribute('data-made')?'보라 (목록에 없는 크기라 새로 만듦)':ls[i].getAttribute('href').split('/').pop().replace('.png','').replace('red-','빨강 ').replace('purple-','보라 ');hit.push(f)}
+  var v=(u.match(/Version\/([\d.]+)/)||[])[1],o=((u.match(/OS (\d+[_\d]*) like/)||[])[1]||'').replace(/_/g,'.'),p=o.split('.').map(Number),ios;
+  if(v)ios=v+' (사파리 버전)';
+  else if(!o)ios='알 수 없음';
+  else if(p[0]>18||(p[0]===18&&p[1]>=6))ios=o+' 이상. 정확한 값은 설정 > 일반 > 정보에서 확인';
+  else ios=o;
+  var nav=performance.getEntriesByType('navigation')[0],fp=performance.getEntriesByName('first-contentful-paint')[0];
+  function s(x){return (x/1000).toFixed(1)+'초'}
+  var w=screen.width,h=screen.height,r=devicePixelRatio;
+  var rows=[['화면 점 크기',w+' x '+h],['배율',r+' (픽셀 '+Math.round(w*r)+' x '+Math.round(h*r)+')'],
+    ['조건에 맞는 시작 이미지',hit.length?hit.join(', '):'목록에 없는 크기 (보라로 대신함)'],
+    ['시스템 모드',matchMedia('(prefers-color-scheme: dark)').matches?'다크':'라이트'],['iOS 버전',ios],
+    ['응답 / 첫 그림',(nav?s(nav.responseStart):'-')+' / '+(fp?s(fp.startTime):'-')+(app?' (일부러 넣은 2초 포함)':'')]];
+  var t='<h1>시험 B: '+(app?'노랑, 끝':'홈 화면에 추가하기 전')+'</h1>';
+  t+=app?'<p>노랑이 나오기 전까지 본 색을 순서대로 알려 주세요.</p>':'<p>공유 버튼을 누르고 홈 화면에 추가를 고르세요. 그다음 홈 화면의 회색 아이콘 B를 누르세요.</p>';
+  t+='<dl>'+rows.map(function(x){return '<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>'}).join('')+'</dl>';
+  document.getElementById('out').innerHTML=t;document.documentElement.className='done';
+}
+requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(info,app?2000:0)})});
+})();
+</script>
+</body>
+</html>
