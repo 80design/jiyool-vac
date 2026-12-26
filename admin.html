@@ -165,7 +165,7 @@ async function loadAppConstants() {
   const a = tpl.indexOf('const DATA =');
   const b = tpl.indexOf('class Component');
   if (a < 0 || b < 0) throw new Error('앱 상수 위치를 찾지 못했어요.');
-  const names = ['DATA','BIRTH','BABY','SUPA_URL','SUPA_KEY','TABLE','FN_URL','V_KINDS','MAX_AUDIO','MED_UPDATED','MED_NEXT','KIND','VISITS','GROWTH','INFO_TOP','CONDITIONS','COND_PILL','INFO_MID','ASKS','URGENT','urgentBase','HOSPITALS','WHO_G','whoPct','STATUS_OPTS','SECTIONS','PER_ITEM','INFO_ORDER_A','INFO_ORDER_B','DAY','SEX'];
+  const names = ['DATA','BIRTH','BABY','SUPA_URL','SUPA_KEY','TABLE','FN_URL','V_KINDS','MAX_AUDIO','MED_UPDATED','MED_NEXT','KIND','VISITS','GROWTH','INFO_TOP','CONDITIONS','COND_PILL','INFO_MID','ASKS','URGENT','urgentBase','HOSPITALS','WHO_G','whoPct','STATUS_OPTS','SECTIONS','PER_ITEM','INFO_ORDER_A','INFO_ORDER_B','DAY','SEX','HOSP_KEY','hospNameMap','withHospNames'];
   // eslint-disable-next-line no-new-func
   KF = new Function(tpl.slice(a, b) + '\nreturn { apply: applyPrivate, snap: () => ({' + names.join(',') + '}) };')();
   K = KF.snap();
@@ -173,8 +173,11 @@ async function loadAppConstants() {
 async function loadPrivate() {
   const rows = await jget('/rest/v1/app_private?select=data&family=eq.' + FAMILY + '&key=eq.app');
   if (!rows[0] || !KF.apply(rows[0].data)) throw new Error('기본 데이터를 불러오지 못했어요.');
-  K = KF.snap();
+  S.priv = rows[0].data;
+  applyNames();
 }
+// 처음부터 있던 기록에 병원 이름 바꿈(vax_records 'hosp-names')을 겹친다. 앱의 applyHospNames와 같다
+function applyNames() { if (!S.priv) return; KF.apply(K.withHospNames(S.priv, S.recs[K.HOSP_KEY])); K = KF.snap(); }
 
 // ── 상태 ──
 const S = {
@@ -183,7 +186,8 @@ const S = {
   loaded: false, loadErr: '',
   vFilter: '전체', vKind: '전체', logFilter: '전체', newVisit: null,
   audio: {}, busy: {}, msg: {}, pinErr: '', pinBusy: false,
-  growNew: null, cardEdit: null
+  growNew: null, cardEdit: null,
+  priv: null, hospAsk: null, hospJob: null
 };
 
 // ── 도구 ──
@@ -294,6 +298,7 @@ async function loadRecs() {
   S.rows = rows;
   S.recs = {};
   rows.forEach(r => { S.recs[r.item_key] = r; });
+  applyNames();
 }
 async function loadVisits() { S.visits = await jget('/rest/v1/visits?select=*&family=eq.' + FAMILY + '&order=date.desc,created_at.desc'); }
 async function loadDocs() { S.docs = await jget('/rest/v1/visit_docs?select=id,visit_date,visit_id,label,kind,mime,size_bytes,sort,created_at&family=eq.' + FAMILY + '&order=sort.asc,created_at.asc'); }
@@ -316,7 +321,7 @@ async function loadAll() {
   try {
     await loadPrivate();
     await Promise.all([loadRecs(), loadVisits(), loadDocs(), loadLog(), loadBackups(), loadFiles(), loadUsage()]);
-    S.loaded = true; S.loadErr = '';
+    S.loaded = true; S.loadErr = ''; S.hospJob = S.busy.hosp ? S.hospJob : hospJobRead();
   } catch (e) { S.loadErr = String(e.message || e); }
   render();
 }
@@ -508,6 +513,155 @@ function hospNames() {
   Object.keys(n).sort((a, b) => n[b].c - n[a].c).forEach(k => add(n[k].v));
   return out;
 }
+// ── 병원 이름 고치기 ──
+// 앱의 병원 이름 제안(hospNames)이 모으는 자리를 모두 본다. 띄어쓰기와 대소문자만 다르면 같은 이름으로 묶는다.
+// 병원 이름 칸만 바꾸고 본문, 요약, 받아쓴 글, 메모는 건드리지 않는다.
+const HOSP_JOB = 'vaxbook-hosp-job';
+const HOSP_HOME = '집'; // 성장을 집에서 잰 장소. 병원이 아니다
+const flatName = x => String(x || '').replace(/\s+/g, '').toLowerCase();
+const parseNote = s => { try { return JSON.parse(s); } catch (e) { return null; } };
+// 이름이 적힌 자리 하나하나. raw는 저장된 그대로의 값
+function hospUses() {
+  const out = [], add = (kind, label, raw, hidden) => { const name = String(raw || '').trim(); if (name && name !== HOSP_HOME) out.push({ kind, label, raw, name, hidden: !!hidden }); };
+  const lk = linkIds(), own = cardOwn('hosp');
+  S.visits.forEach(x => add('진료', dot(x.date) + ' ' + (x.title || (x.summary || {}).title || x.kind + ' 기록') + (lk[x.id] ? ' (이어진 녹음)' : ''), x.hospital, x.deleted_at));
+  K.VISITS.forEach(v => add('진료', dot(v.date) + ' ' + (baseOvr(v.date).title || v.title), Object.assign({}, v, baseOvr(v.date)).hospital, rec(hidKey(v.date)).done));
+  S.rows.forEach(r => {
+    if (!String(r.hospital || '').trim()) return;
+    if (/^grow-/.test(r.item_key)) add('성장', dot(r.date) + ' 계측', r.hospital);
+    else add('접종', keyLabel({ tbl: 'vax_records', row_key: r.item_key }).replace(/^접종 · /, '') + (r.date ? ' · ' + dot(r.date) : ''), r.hospital);
+  });
+  K.GROWTH.forEach(g => add('성장', dot(g.date) + ' 계측', g.place));
+  (own || K.HOSPITALS).forEach(h => add('다니는 병원', (h && h.role) || '이름 칸', h && h.name));
+  add('다음 방문', dot(K.MED_NEXT.date) + ' ' + (K.MED_NEXT.title || ''), K.MED_NEXT.hospital);
+  return out;
+}
+const HOSP_KINDS = ['진료', '접종', '성장', '다니는 병원', '다음 방문'];
+function hospGroups() {
+  const g = {};
+  hospUses().forEach(u => { const k = flatName(u.name), x = g[k] = g[k] || { key: k, uses: [], n: {} }; x.uses.push(u); x.n[u.name] = (x.n[u.name] || 0) + 1; });
+  return Object.values(g).map(x => { x.names = Object.keys(x.n).sort((a, b) => x.n[b] - x.n[a]); x.main = x.names[0]; return x; }).sort((a, b) => b.uses.length - a.uses.length || (a.main < b.main ? -1 : 1));
+}
+const hospCount = uses => HOSP_KINDS.map(k => [k, uses.filter(u => u.kind === k).length]).filter(x => x[1]);
+// 옛 이름 묶음(key)을 to로 바꾸는 데 필요한 저장. 옛 값을 함께 적어 두어 조건과 되돌리기에 쓴다
+function hospSteps(key, to) {
+  const hit = x => flatName(x) === key && String(x) !== to, steps = [];
+  const by = (rows, id, t) => { const m = new Map(); rows.forEach(r => { if (hit(r.hospital)) m.set(r.hospital, (m.get(r.hospital) || []).concat(r[id])); }); m.forEach((ids, old) => { for (let i = 0; i < ids.length; i += 50) steps.push({ t, old, to, ids: ids.slice(i, i + 50) }); }); };
+  by(S.visits, 'id', 'visits');
+  by(S.rows, 'item_key', 'vax_records');
+  const note = (k, next) => { const r = S.recs[k], n = JSON.stringify(next); steps.push({ t: 'note', key: k, to, was: { done: !!r.done, date: r.date || '', note: r.note || '', at: r.updated_at }, next: n }); };
+  S.rows.forEach(r => {
+    if (!r.done || !r.note) return;
+    if (/^visit-edit-/.test(r.item_key)) { const o = parseNote(r.note); if (o && typeof o.hospital === 'string' && hit(o.hospital)) note(r.item_key, Object.assign({}, o, { hospital: to })); }
+    else if (r.item_key === 'info-hosp') { const a = parseNote(r.note); if (Array.isArray(a) && a.some(h => h && hit(h.name))) note(r.item_key, a.map(h => h && hit(h.name) ? Object.assign({}, h, { name: to }) : h)); }
+  });
+  // 처음부터 있던 기록은 옛 이름마다 지금 보일 이름을 적는다. 여러 번 바꿔도 줄줄이 이어지지 않는다
+  const P0 = S.priv || {}, cur = K.hospNameMap(S.recs[K.HOSP_KEY]), map = Object.assign({}, cur);
+  [].concat((P0.VISITS || []).map(v => v.hospital), (P0.GROWTH || []).map(g => g.place), (P0.HOSPITALS || []).map(h => h.name), (P0.MED_NEXT || {}).hospital).forEach(x => {
+    const b = String(x || '').trim(), has = Object.prototype.hasOwnProperty.call(cur, b);
+    if (!b || b === HOSP_HOME || !hit(has ? cur[b] : b)) return;
+    if (b === to) delete map[b]; else map[b] = to;
+  });
+  if (JSON.stringify(map) !== JSON.stringify(cur)) {
+    if (S.recs[K.HOSP_KEY]) { note(K.HOSP_KEY, map); steps[steps.length - 1].done = Object.keys(map).length > 0; }
+    else steps.push({ t: 'new', key: K.HOSP_KEY, to, next: JSON.stringify(map) });
+  }
+  return steps;
+}
+async function hospFresh() { await Promise.all([loadPrivate(), loadVisits()]); await loadRecs(); }
+async function hospAskOpen(key, to) {
+  S.msg.hosp = '';
+  to = String(to || '').trim();
+  if (!to) throw new Error('새 이름을 적어 주세요.');
+  if (to.length > 40) throw new Error('이름은 40자까지 쓸 수 있어요.');
+  if (to === HOSP_HOME) throw new Error('"집"은 성장을 잰 장소로 쓰는 말이라 병원 이름으로 바꿀 수 없어요.');
+  await hospFresh();
+  const list = hospGroups(), g = list.find(x => x.key === key);
+  if (!g) throw new Error('그 이름을 쓰는 기록이 없어요. 다른 기기에서 먼저 바꿨을 수 있어요.');
+  const into = flatName(to) === key ? null : list.find(x => x.key === flatName(to)) || null, typed = to;
+  if (into) to = into.main; // 이미 있는 이름은 그 표기를 따른다
+  const uses = g.uses.filter(u => u.raw !== to);
+  if (!uses.length) throw new Error('지금 이름과 같아요.');
+  const cards = into && [g, into].every(x => x.uses.some(u => u.kind === '다니는 병원'));
+  S.hospAsk = { key, from: g.names, to, typed, uses, into: into ? { main: into.main, n: into.uses.length } : null, cards: !!cards, steps: hospSteps(key, to) };
+}
+function hospJobRead() { try { return JSON.parse(localStorage.getItem(HOSP_JOB) || 'null'); } catch (e) { return null; } }
+function hospJobSave(j) { S.hospJob = j; try { if (j) localStorage.setItem(HOSP_JOB, JSON.stringify(j)); else localStorage.removeItem(HOSP_JOB); } catch (e) {} }
+const inList = a => 'in.(' + a.map(x => encodeURIComponent('"' + x + '"')).join(',') + ')';
+const atEq = at => '&updated_at=' + (at ? 'eq.' + encodeURIComponent(at) : 'is.null');
+const colPath = (s, name) => '/rest/v1/' + s.t + '?select=' + (s.t === 'visits' ? 'id' : 'item_key') + '&family=eq.' + FAMILY + '&' + (s.t === 'visits' ? 'id' : 'item_key') + '=' + inList(s.ids) + '&hospital=eq.' + encodeURIComponent(name);
+const notePath = (s, at) => '/rest/v1/vax_records?select=item_key&family=eq.' + FAMILY + '&item_key=eq.' + encodeURIComponent(s.key) + atEq(at);
+const hospErr = () => { const e = new Error('그사이 다른 곳에서 기록이 바뀌었어요.'); e.moved = true; return e; };
+// 저장 하나. 옛 값이 그대로일 때만 바뀐다. 병원 칸은 그 칸만 보내므로 다른 칸을 그사이 고쳤어도 덮지 않는다
+async function hospApply(s) {
+  let rows;
+  if (s.t === 'visits' || s.t === 'vax_records') { rows = await jsend(colPath(s, s.old), 'PATCH', { hospital: s.to, updated_at: s.at }); if ((rows || []).length !== s.ids.length) throw hospErr(); return; }
+  if (s.t === 'new') {
+    const res = await api('/rest/v1/vax_records', { method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify({ family: FAMILY, item_key: s.key, done: true, date: todayISO(), hospital: '', note: s.next, updated_at: s.at }) });
+    if (res.status === 409) throw hospErr();
+    if (!res.ok) throw new Error('저장하지 못했어요 (' + res.status + ')');
+    return;
+  }
+  rows = await jsend(notePath(s, s.was.at), 'PATCH', Object.assign({ note: s.next, updated_at: s.at }, s.done == null ? {} : { done: s.done }));
+  if (!(rows || []).length) throw hospErr();
+}
+// 되돌리기. 우리가 쓴 값이 그대로 있는 곳만 옛 값으로 돌린다
+async function hospUndo(s) {
+  const now = new Date().toISOString();
+  if (s.t === 'visits' || s.t === 'vax_records') await jsend(colPath(s, s.to), 'PATCH', { hospital: s.old, updated_at: now });
+  else if (s.t === 'new') await jsend(notePath(s, s.at), 'DELETE');
+  else await jsend(notePath(s, s.at), 'PATCH', { note: s.was.note, done: s.was.done, updated_at: now });
+}
+// 새 이름이 아직 남아 있는 자리 수 (되돌린 뒤 서버를 다시 읽고 센다)
+function hospLeft(s) {
+  if (s.t === 'visits') return S.visits.filter(x => s.ids.indexOf(x.id) >= 0 && x.hospital === s.to).length;
+  if (s.t === 'vax_records') return S.rows.filter(x => s.ids.indexOf(x.item_key) >= 0 && x.hospital === s.to).length;
+  const n = t => { const o = parseNote(t); return !o ? 0 : (Array.isArray(o) ? o.map(h => h && h.name) : s.key === K.HOSP_KEY ? Object.values(o) : [o.hospital]).filter(x => x === s.to).length; };
+  return Math.max(0, n(rec(s.key).note) - n(s.was ? s.was.note : ''));
+}
+async function hospRollback(job) {
+
+  for (const s of job.steps.slice().reverse()) if (s.at) try { await hospUndo(s); } catch (e) {}
+  try { await hospFresh(); } catch (e) { return false; }
+  if (job.steps.some(s => s.at && hospLeft(s))) return false;
+  return true;
+}
+// 두 창에서 한꺼번에 바꾸지 않는다
+const hospLock = fn => navigator.locks ? navigator.locks.request('vaxbook-hosp', { ifAvailable: true }, l => { if (!l) throw new Error('다른 창에서 병원 이름을 바꾸는 중이에요.'); return fn(); }) : fn();
+function hospRun(plan, before) {
+  return hospLock(async () => {
+    const other = hospJobRead();
+    if (other && !before.length) { S.hospJob = other; throw new Error('끝나지 않은 병원 이름 바꾸기가 있어요. 먼저 마쳐 주세요.'); }
+    const job = { key: plan.key, from: plan.from[0], to: plan.to, steps: before.concat(plan.steps) };
+    try {
+      for (const s of plan.steps) { s.at = new Date().toISOString(); hospJobSave(job); await hospApply(s); }
+    } catch (e) {
+      const why = e.moved ? e.message : '저장하지 못했어요. 인터넷을 확인해 주세요.';
+      if (await hospRollback(job)) { hospJobSave(null); throw new Error(why + ' 아무것도 바꾸지 않았어요. 다시 해 주세요.'); }
+      hospJobSave(job);
+      throw new Error(why + ' 일부 기록의 이름만 바뀌었어요. 화면 위 안내에서 마쳐 주세요.');
+    }
+    hospJobSave(null);
+    const n = plan.uses.length;
+    S.sel = 'h:' + flatName(plan.to);
+    try { await hospFresh(); await loadLog(); } catch (e) { toast('이름을 바꿨어요. 목록은 새로 불러와 주세요.'); return; }
+    const rest = hospUses().filter(u => flatName(u.name) === plan.key && u.raw !== plan.to).length;
+    if (rest) throw new Error(n + '건을 바꿨어요. 그사이 옛 이름으로 저장된 ' + rest + '건은 남아 있어요. 한 번 더 바꿔 주세요.');
+    toast(n + '건의 병원 이름을 바꿨어요');
+  });
+}
+function hospUndoJob() {
+  return hospLock(async () => {
+    const job = hospJobRead() || S.hospJob; if (!job) return;
+    if (!await hospRollback(job)) throw new Error('아직 되돌리지 못한 기록이 있어요. 인터넷을 확인하고 다시 해 주세요.');
+    hospJobSave(null); loadLog().then(render).catch(() => {}); toast('원래 이름으로 되돌렸어요');
+  });
+}
+async function hospMoreJob() {
+  const job = hospJobRead() || S.hospJob; if (!job) return;
+  await hospFresh();
+  await hospRun({ key: job.key, from: [job.from], to: job.to, uses: hospUses().filter(u => flatName(u.name) === job.key && u.raw !== job.to), steps: hospSteps(job.key, job.to) }, job.steps);
+}
 const STATUS_TXT = { new: ['녹음 전', 'p-gray2'], uploaded: ['올림', 'p-gray'], transcribing: ['받아쓰는 중', 'p-org'], summarizing: ['요약 중', 'p-org'], done: ['정리 완료', 'p-blue'], error: ['실패', 'p-red'] };
 const inProgress = x => /^(uploaded|transcribing|summarizing)$/.test(x.status || '');
 function secText(sections) { return (sections || []).map(s => '## ' + s.h + '\n' + (s.items || []).map(i => '- ' + i).join('\n')).join('\n\n'); }
@@ -532,6 +686,7 @@ function keyLabel(l) {
   if ((m = k.match(/^visit-hide-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 숨김 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if ((m = k.match(/^visit-edit-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 고침 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if (/^rec-gap-/.test(k)) return '녹음 끊긴 구간';
+  if (k === K.HOSP_KEY) return '병원 이름 바꿈 · 처음부터 있던 기록';
   if ((m = k.match(/^visit-own-(.+)$/))) { const x = S.visits.find(y => y.id === m[1]); return '직접 적은 진료 내용' + (x ? ' · ' + dot(x.date) + ' ' + (x.title || (x.summary || {}).title || '') : ''); }
   if ((m = k.match(/^visit-rec-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 녹음 연결 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if ((m = k.match(/^info-(.+)$/))) return '기본정보 · ' + ((K.SECTIONS[m[1]] || {}).title || m[1]);
@@ -544,7 +699,7 @@ function keyLabel(l) {
 function logGroup(l) {
   const k = l.row_key || '';
   if (l.tbl === 'visits' || l.tbl === 'visit_docs' || /^visit-(hide|edit|own|rec)-|^rec-gap-/.test(k)) return '진료';
-  if (/^info-|^ask-/.test(k)) return '기본정보';
+  if (/^info-|^ask-/.test(k) || k === K.HOSP_KEY) return '기본정보';
   if (/^grow-/.test(k)) return '계측';
   return '접종';
 }
@@ -568,7 +723,7 @@ const FNAME = { audio_expires_at: '녹음 삭제 예정', drive_file_id: '드라
 
 // ═════════════ 화면 ═════════════
 const PAGES = [
-  ['home', '개요'], ['visits', '진료 기록'], ['vax', '접종 기록'], ['grow', '성장 계측'], ['cards', '기본정보 카드'], ['log', '변경 이력'], ['usage', 'API 사용현황'], ['sys', '보안·백업']
+  ['home', '개요'], ['visits', '진료 기록'], ['vax', '접종 기록'], ['grow', '성장 계측'], ['cards', '기본정보 카드'], ['hosp', '병원 이름'], ['log', '변경 이력'], ['usage', 'API 사용현황'], ['sys', '보안·백업']
 ];
 function render() {
   const root = document.getElementById('root');
@@ -591,9 +746,9 @@ function render() {
     html = '<div class="app"><aside class="side"><div class="brand"><img src="apple-touch-icon.png" alt=""><div><b>지율이 수첩</b><small>관리자 화면</small></div></div><nav class="nav">' +
       PAGES.map(([id, t]) => '<button data-act="page" data-v="' + id + '" class="' + (S.page === id ? 'on' : '') + '"><span>' + t + '</span>' + (id === 'home' && issues ? '<span class="cnt">' + issues + '</span>' : '') + '</button>').join('') +
       '</nav><div class="foot"><a href="./">앱 열기</a> · <a href="#" data-act="reload">새로 불러오기</a><br><a href="#" data-act="logout">이 기기에서 잠그기</a><br><span>앱 코드 기준 ' + E(dot(K.MED_UPDATED)) + '</span></div></aside>' +
-      '<main class="main' + (det ? ' withd' : '') + '"><section class="content">' + (S.loadErr ? '<div class="err">' + E(S.loadErr) + '</div>' : '') + (S.loaded ? pageView() : '<div class="empty">불러오는 중…</div>') + '</section>' + (det ? '<aside class="detail">' + det + '</aside>' : '') + '</main></div>';
+      '<main class="main' + (det ? ' withd' : '') + '"><section class="content">' + (S.loadErr ? '<div class="err">' + E(S.loadErr) + '</div>' : '') + (S.loaded ? hospBanner() + pageView() : '<div class="empty">불러오는 중…</div>') + '</section>' + (det ? '<aside class="detail">' + det + '</aside>' : '') + '</main></div>';
   }
-  if (auth()) html += docModal() + (S.loaded ? '<datalist id="hosplist">' + hospNames().map(n => '<option value="' + E(n) + '">').join('') + '</datalist>' : '');
+  if (auth()) html += docModal() + hospModal() + (S.loaded ? '<datalist id="hosplist">' + hospNames().map(n => '<option value="' + E(n) + '">').join('') + '</datalist>' : '');
   if (S.toast) html += '<div class="toast' + (S.toast.bad ? ' bad' : '') + '">' + E(S.toast.t) + '</div>';
   root.innerHTML = html;
   Object.keys(dirty).forEach(id => { const el = document.getElementById(id); if (el) el.value = dirty[id]; });
@@ -610,7 +765,7 @@ function loginView() {
 }
 function head(t, sub, right) { return '<div class="head"><div><h1>' + t + '</h1>' + (sub ? '<p>' + sub + '</p>' : '') + '</div><div class="row">' + (right || '') + '</div></div>'; }
 function pageView() {
-  return ({ home: homeView, visits: visitsView, vax: vaxView, grow: growView, cards: cardsView, log: logView, usage: usageView, sys: sysView }[S.page] || homeView)();
+  return ({ home: homeView, visits: visitsView, vax: vaxView, grow: growView, cards: cardsView, hosp: hospView, log: logView, usage: usageView, sys: sysView }[S.page] || homeView)();
 }
 function pill(t, c) { return '<span class="pill ' + c + '">' + E(t) + '</span>'; }
 
@@ -901,6 +1056,44 @@ function cardDetail(id) {
   return h;
 }
 
+// ── 병원 이름 ──
+function hospView() {
+  const list = hospGroups();
+  return head('병원 이름', '앱에 저장된 병원 이름입니다. 이름을 고치면 그 이름을 쓰는 기록이 모두 함께 바뀝니다.') +
+    '<div class="tbl"><table><tr><th>병원 이름</th>' + HOSP_KINDS.map(k => '<th style="width:88px;text-align:right">' + k + '</th>').join('') + '<th style="width:70px;text-align:right">모두</th></tr>' +
+    (list.length ? list.map(g => '<tr class="click' + (S.sel === 'h:' + g.key ? ' sel' : '') + '" data-act="sel" data-v="h:' + E(g.key) + '"><td><b>' + E(g.main) + '</b>' + (g.names.length > 1 ? '<div class="small muted">다른 표기: ' + E(g.names.slice(1).join(', ')) + '</div>' : '') + '</td>' +
+      HOSP_KINDS.map(k => { const n = g.uses.filter(u => u.kind === k).length; return '<td class="' + (n ? '' : 'muted') + '" style="text-align:right">' + (n || '-') + '</td>'; }).join('') + '<td style="text-align:right"><b>' + g.uses.length + '</b></td></tr>').join('') : '<tr><td colspan="7" class="empty">저장된 병원 이름이 없어요.</td></tr>') + '</table></div>' +
+    '<p class="small muted">숨긴 진료 기록과 이어진 녹음도 셉니다. 띄어쓰기만 다른 이름은 한 줄로 묶습니다. 성장을 잰 장소 "집"은 병원이 아니라 넣지 않았어요.</p>';
+}
+function hospDetail(key) {
+  const g = hospGroups().find(x => x.key === key);
+  if (!g) return '';
+  const busy = S.busy.hosp || S.busy.hospq, off = busy || S.hospJob;
+  return '<div class="dh"><div><div class="muted small">병원 이름</div><h3>' + E(g.main) + '</h3></div><button class="x" data-act="close">✕</button></div>' +
+    '<label class="f" for="hn-to">새 이름</label><input id="hn-to" class="in" maxlength="60" autocomplete="off" value="' + E(g.main) + '"' + (off ? ' disabled' : '') + '>' +
+    '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="hospask" data-v="' + E(key) + '"' + (off ? ' disabled' : '') + '>' + (S.busy.hosp ? '바꾸는 중…' : S.busy.hospq ? '확인 중…' : '이름 바꾸기') + '</button><span class="small muted">누르면 바뀔 건수를 먼저 보여 줍니다.</span></div>' +
+    (S.msg.hospq || S.msg.hosp ? '<div class="err">' + E(S.msg.hospq || S.msg.hosp) + '</div>' : '') +
+    '<p class="small muted">병원 이름 칸만 바뀝니다. 진료 내용, 요약, 받아쓴 글, 메모에 적힌 이름은 그대로예요.</p>' +
+    HOSP_KINDS.map(k => { const a = g.uses.filter(u => u.kind === k); return a.length ? '<div class="sec"><h4>' + k + ' ' + a.length + '건</h4><ul>' + a.map(u => '<li>' + E(u.label) + (u.hidden ? ' <span class="muted small">숨김</span>' : '') + (g.names.length > 1 ? ' <span class="muted small">' + E(u.name) + '</span>' : '') + '</li>').join('') + '</ul></div>' : ''; }).join('');
+}
+function hospModal() {
+  const p = S.hospAsk; if (!p) return '';
+  const hid = p.uses.filter(u => u.hidden).length;
+  return '<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" style="width:min(480px,100%)"><div class="modal-h"><b>병원 이름 ' + p.uses.length + '건을 바꿀까요?</b></div><div class="modal-b">' +
+    '<div class="diff" style="font-size:15px"><del>' + E(p.from.join(', ')) + '</del> → <ins>' + E(p.to) + '</ins></div>' +
+    '<div class="box">' + hospCount(p.uses).map(x => '<div>' + x[0] + ' ' + x[1] + '건</div>').join('') + (hid ? '<div class="small muted">숨긴 진료 기록 ' + hid + '건을 포함해요.</div>' : '') + '</div>' +
+    (p.into ? '<div class="err">이미 있는 이름이에요: "' + E(p.into.main) + '" ' + p.into.n + '건. 바꾸면 하나로 합쳐지고, 나중에 이 화면에서 다시 나눌 수 없어요.' + (p.typed !== p.to ? ' 표기는 이미 있는 이름을 따릅니다.' : '') + '</div>' : '') +
+    (p.cards ? '<div class="box small">다니는 병원 카드에는 같은 이름이 두 칸 남아요. 전화번호와 메모가 달라 자동으로 지우지 않으니 확인하고 정리해 주세요.</div>' : '') +
+    '<p class="small muted">가족 기기의 앱에도 함께 바뀝니다. 진료 내용, 요약, 받아쓴 글, 메모는 바뀌지 않아요.</p>' +
+    '<div class="row" style="justify-content:flex-end"><button class="btn" data-act="hospno">취소</button><button class="btn pri" data-act="hospgo">' + (p.into ? '합치기' : '바꾸기') + '</button></div></div></div></div>';
+}
+function hospBanner() {
+  if (S.busy.hosp) return '<div class="ok" style="margin:0 0 14px">병원 이름을 바꾸는 중이에요. 창을 닫지 마세요.</div>';
+  const j = S.hospJob; if (!j) return '';
+  return '<div class="err" style="margin:0 0 14px"><b>병원 이름 바꾸기가 끝나지 않았어요.</b><br>"' + E(j.from) + '" → "' + E(j.to) + '" 바꾸기가 중간에 멈춰, 두 이름이 섞여 있을 수 있어요.' +
+    '<div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="hospmore">마저 바꾸기</button><button class="btn sm" data-act="hospundo">원래 이름으로 되돌리기</button><button class="btn sm" data-act="hospleave">이대로 두기</button></div></div>';
+}
+
 // ── 변경 이력 ──
 function logView() {
   const groups = ['전체', '진료', '접종', '계측', '기본정보'];
@@ -1020,6 +1213,7 @@ function detailView() {
   if (t === 'v' && S.page === 'visits') return visitDetail(id);
   if (t === 'c' && S.page === 'cards') return cardDetail(id);
   if (t === 'l' && S.page === 'log') return logDetail(id);
+  if (t === 'h' && S.page === 'hosp') return hospDetail(id);
   return '';
 }
 
@@ -1082,6 +1276,7 @@ async function revert(l) {
       const o = l.old_row;
       await setRec(k, { done: o.done, date: o.date, hospital: o.hospital, note: o.note }, true);
     }
+    if (k === K.HOSP_KEY) applyNames();
   } else if (l.tbl === 'visit_docs') {
     const o = l.old_row, id = l.row_key;
     if (l.op === 'INSERT') await jsend('/rest/v1/visit_docs?id=eq.' + id, 'DELETE', null, 'return=minimal');
@@ -1109,16 +1304,22 @@ root.addEventListener('click', e => {
   if (t.tagName === 'A') e.preventDefault();
   const val = id => (document.getElementById(id) || {}).value;
   switch (a) {
-    case 'page': S.page = v; S.sel = null; S.cardEdit = null; render(); break;
+    case 'page': S.page = v; S.sel = null; S.msg.hosp = S.msg.hospq = ''; S.cardEdit = null; render(); break;
     case 'goto': S.page = t.dataset.p; S.sel = t.dataset.id ? ({ visits: 'v:', log: 'l:' }[S.page] + t.dataset.id) : null; if (t.dataset.f) S.vFilter = t.dataset.f; render(); break;
-    case 'sel': S.sel = S.sel === v ? null : v; S.cardEdit = null; render(); break;
+    case 'sel': S.sel = S.sel === v ? null : v; S.msg.hosp = S.msg.hospq = ''; S.cardEdit = null; render(); break;
     case 'close': S.sel = null; S.cardEdit = null; render(); break;
     case 'reload': loadAll().then(() => toast('새로 불러왔어요')); break;
-    case 'logout': if (confirm('이 기기에서 잠글까요? 같은 브라우저의 앱도 함께 잠겨요.')) { saveAuth(null); render(); } break;
+    case 'logout': if (S.busy.hosp || S.hospJob) { toast('병원 이름 바꾸기를 먼저 마쳐 주세요.', true); break; } if (confirm('이 기기에서 잠글까요? 같은 브라우저의 앱도 함께 잠겨요.')) { saveAuth(null); render(); } break;
     case 'google': startGoogle(); break;
     case 'vfilter': S.vFilter = v; render(); break;
     case 'vkind': S.vKind = v; render(); break;
     case 'logf': S.logFilter = v; render(); break;
+    case 'hospask': guard('hospq', () => hospAskOpen(v, val('hn-to'))); break;
+    case 'hospno': S.hospAsk = null; render(); break;
+    case 'hospgo': { const p = S.hospAsk; S.hospAsk = null; if (p) guard('hosp', () => hospRun(p, [])); break; }
+    case 'hospundo': guard('hosp', hospUndoJob); break;
+    case 'hospmore': guard('hosp', hospMoreJob); break;
+    case 'hospleave': if (confirm('두 이름이 섞인 채로 둘까요? 이 화면의 목록에서 언제든 다시 고칠 수 있어요.')) { hospJobSave(null); render(); } break;
     case 'newvisit': S.page = 'visits'; S.sel = 'v:new'; S.newVisit = {}; S.msg.nv = ''; render(); break;
     case 'createvisit': guard('nv', async () => {
       const date = val('nv-date');
@@ -1286,7 +1487,8 @@ setInterval(() => {
   if (!document.hidden && auth() && S.loaded && S.visits.some(inProgress)) loadVisits().then(() => { loadLog().catch(() => {}); render(); }).catch(() => {});
 }, 4000);
 // 다른 곳에서 바뀐 내용은 창으로 돌아올 때 다시 불러온다 (편집 중이 아닐 때)
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.docView) { S.docView = null; render(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.docView) { S.docView = null; render(); } else if (e.key === 'Escape' && S.hospAsk) { S.hospAsk = null; render(); } });
+window.addEventListener('beforeunload', e => { if (S.busy.hosp) { e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && auth() && S.loaded && !S.cardEdit && !S.growNew) loadAll(); });
 window.addEventListener('storage', e => { if (e.key === AUTH_KEY) render(); });
 

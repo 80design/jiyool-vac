@@ -41,3 +41,9 @@
 
 - 병원 이름을 적는 칸은 `hospHint`로 제안을 붙인다. 칸을 새로 만들면 `data-hsi`, focus, blur 손잡이와 바로 아래 `data-hs` 상자를 함께 넣는다. 아이폰에서 확실히 보이도록 브라우저의 `datalist`를 쓰지 않는다(관리자 화면은 데스크탑 전용이라 `datalist`를 쓴다).
 - 제안할 이름은 로그인한 가족의 데이터에서만 만든다(`hospNames`). 병원 이름을 코드나 이 저장소에 적지 않는다.
+
+## 병원 이름 고치기 (관리자 화면)
+
+- 병원 이름이 저장되는 자리는 `visits.hospital`, `vax_records.hospital`(접종, 성장), `visit-edit-<날짜>`와 `info-hosp`의 note, 그리고 처음부터 있던 기록(`app_private`)이다. 이름을 저장하는 자리를 새로 만들면 앱의 `hospNames`와 관리자 화면의 `hospUses`, `hospSteps`를 함께 고친다.
+- `app_private`는 화면에서 쓸 수 없다. 대신 `vax_records`의 `hosp-names`에 `{ 옛 이름: 새 이름 }`을 적고, 앱과 관리자 화면이 같은 `withHospNames`로 겹쳐 읽는다.
+- 저장은 옛 값이 그대로일 때만 되는 조건을 붙이고, 병원 칸만 보낸다(`hospApply`). 하나라도 어긋나면 모두 되돌린다(`hospRollback`). 되돌리지 못하면 작업 기록(`vaxbook-hosp-job`)을 남겨 다음에 열 때 알린다. 조건 없이 줄 전체를 쓰는 `setRec`로 이름을 바꾸지 않는다.
