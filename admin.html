@@ -496,6 +496,18 @@ async function keepHandAndPatch(cur, patch) {
   await loadVisits();
   const er = new Error('그사이 기록이 바뀌어 멈췄어요. 다시 해 주세요.'); er.unchanged = true; throw er;
 }
+// 병원 칸의 제안: 다니는 병원, 그다음 기록에 많이 적힌 순서 (앱의 hospNames와 같은 규칙)
+function hospNames() {
+  const n = {}, out = [], seen = {}, flat = x => x.replace(/\s+/g, '').toLowerCase();
+  const count = x => { const v = String(x || '').trim(), k = flat(v); if (v && v.length <= 40) (n[k] = n[k] || { v, c: 0 }).c++; };
+  const add = x => { const v = String(x || '').trim(), k = flat(v); if (v && !seen[k]) { seen[k] = 1; out.push(v); } };
+  allVisits().filter(v => !v.hidden).forEach(v => count(v.hospital));
+  Object.keys(S.recs).forEach(k => { if (/^[a-z]+-\d+$/.test(k) && k.indexOf('grow-')) count(S.recs[k].hospital); });
+  count(K.MED_NEXT.hospital);
+  (cardOwn('hosp') || K.HOSPITALS).forEach(h => add(h && h.name));
+  Object.keys(n).sort((a, b) => n[b].c - n[a].c).forEach(k => add(n[k].v));
+  return out;
+}
 const STATUS_TXT = { new: ['녹음 전', 'p-gray2'], uploaded: ['올림', 'p-gray'], transcribing: ['받아쓰는 중', 'p-org'], summarizing: ['요약 중', 'p-org'], done: ['정리 완료', 'p-blue'], error: ['실패', 'p-red'] };
 const inProgress = x => /^(uploaded|transcribing|summarizing)$/.test(x.status || '');
 function secText(sections) { return (sections || []).map(s => '## ' + s.h + '\n' + (s.items || []).map(i => '- ' + i).join('\n')).join('\n\n'); }
@@ -581,7 +593,7 @@ function render() {
       '</nav><div class="foot"><a href="./">앱 열기</a> · <a href="#" data-act="reload">새로 불러오기</a><br><a href="#" data-act="logout">이 기기에서 잠그기</a><br><span>앱 코드 기준 ' + E(dot(K.MED_UPDATED)) + '</span></div></aside>' +
       '<main class="main' + (det ? ' withd' : '') + '"><section class="content">' + (S.loadErr ? '<div class="err">' + E(S.loadErr) + '</div>' : '') + (S.loaded ? pageView() : '<div class="empty">불러오는 중…</div>') + '</section>' + (det ? '<aside class="detail">' + det + '</aside>' : '') + '</main></div>';
   }
-  if (auth()) html += docModal();
+  if (auth()) html += docModal() + (S.loaded ? '<datalist id="hosplist">' + hospNames().map(n => '<option value="' + E(n) + '">').join('') + '</datalist>' : '');
   if (S.toast) html += '<div class="toast' + (S.toast.bad ? ' bad' : '') + '">' + E(S.toast.t) + '</div>';
   root.innerHTML = html;
   Object.keys(dirty).forEach(id => { const el = document.getElementById(id); if (el) el.value = dirty[id]; });
@@ -665,7 +677,7 @@ function visitDetail(id) {
       '<div class="row" style="margin-top:10px">' + (v.edited ? pill('고친 기록 · ' + dot(v.editedAt), 'p-blue') + '<span class="sp"></span><button class="btn sm" data-act="resetbase" data-v="' + v.date + '">원래 기록으로</button>' : '<span class="muted small">앱 코드의 원래 내용 그대로예요.</span>') + '</div>' +
       '<label class="f">종류</label><select id="be-kind" class="in">' + Object.keys(K.KIND).map(o => '<option' + (o === v.kind ? ' selected' : '') + '>' + E(o) + '</option>').join('') + '</select>' +
       '<label class="f">제목</label><input id="be-title" class="in" value="' + E(v.title) + '">' +
-      '<label class="f">병원</label><input id="be-hosp" class="in" value="' + E(v.hospital) + '">' +
+      '<label class="f">병원</label><input id="be-hosp" class="in" list="hosplist" value="' + E(v.hospital) + '">' +
       '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="be-sum" class="in" rows="3">' + E(v.summary) + '</textarea>' +
       '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="be-sec" class="in" rows="14">' + E(secText(v.sections)) + '</textarea>' +
       '<div class="row" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="savebase" data-v="' + v.date + '"' + (S.busy.hb ? ' disabled' : '') + '>저장</button><span class="muted small">날짜는 바꿀 수 없어요. 고친 내용은 앱에 바로 반영돼요.</span></div>' +
@@ -683,7 +695,7 @@ function visitDetail(id) {
     recSection(x, !!ownOf(x)) +
     '<div class="grid g2" style="gap:10px"><div><label class="f">날짜</label><input id="ve-date" type="date" class="in" value="' + E(x.date) + '"></div><div><label class="f">종류</label>' + sel('ve-kind', x.kind, K.V_KINDS) + '</div></div>' +
     '<label class="f">제목</label><input id="ve-title" class="in" value="' + E(x.title || (x.summary || {}).title || '') + '">' +
-    '<label class="f">병원</label><input id="ve-hosp" class="in" value="' + E(x.hospital) + '">' +
+    '<label class="f">병원</label><input id="ve-hosp" class="in" list="hosplist" value="' + E(x.hospital) + '">' +
     '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="ve-sum" class="in" rows="3">' + E(s.summary || '') + '</textarea>' +
     '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="ve-sec" class="in" rows="10">' + E(secText(s.sections)) + '</textarea>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="savevisit" data-v="' + x.id + '"' + (S.busy[key] ? ' disabled' : '') + '>저장</button></div>' +
@@ -749,7 +761,7 @@ function newVisitDetail() {
     '<p class="muted small">녹음 파일(m4a, mp3, webm, wav, 25MB 이하)을 함께 올리면 받아쓰기와 요약을 바로 시작해요. 지난 진료 녹취를 올릴 때 쓰면 됩니다.</p>' +
     '<div class="grid g2" style="gap:10px"><div><label class="f">날짜</label><input id="nv-date" type="date" class="in" value="' + E(f.date || todayISO()) + '"></div><div><label class="f">종류</label><select id="nv-kind" class="in">' + K.V_KINDS.map(o => '<option>' + o + '</option>').join('') + '</select></div></div>' +
     '<label class="f">제목 (비우면 요약에서 정함)</label><input id="nv-title" class="in">' +
-    '<label class="f">병원</label><input id="nv-hosp" class="in" list="hosplist"><datalist id="hosplist">' + K.HOSPITALS.map(h => '<option value="' + E(h.name) + '">').join('') + '</datalist>' +
+    '<label class="f">병원</label><input id="nv-hosp" class="in" list="hosplist">' +
     '<label class="f">녹음 파일 (선택)</label><input id="nv-file" type="file" accept="audio/*,video/mp4" class="in">' +
     (S.msg.nv ? '<div class="err">' + E(S.msg.nv) + '</div>' : '') +
     '<div class="row" style="margin-top:14px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="createvisit"' + (S.busy.nv ? ' disabled' : '') + '>' + (S.busy.nv ? '만드는 중…' : '만들기') + '</button></div>';
@@ -770,12 +782,12 @@ function vaxView() {
       html += '<tr><td>' + E(d.dd.label) + (d.extra ? ' <span class="muted small">추가</span>' : '') + '</td><td class="small muted">' + E(d.dd.w) + '</td><td>' + pill(d.status, pc[d.status]) + ' <span class="small">' + E(d.shown) + '</span></td>' +
         '<td><input type="checkbox" data-act="vxdone" data-k="' + id + '"' + (d.r.done ? ' checked' : '') + '></td>' +
         '<td><input id="vx-d-' + id + '" type="date" class="in cell" data-act="vx" data-k="' + id + '" data-f="date" value="' + E(d.r.date) + '"></td>' +
-        '<td><input id="vx-h-' + id + '" class="in cell" data-act="vx" data-k="' + id + '" data-f="hospital" list="hosplist2" value="' + E(d.r.hospital) + '"></td>' +
+        '<td><input id="vx-h-' + id + '" class="in cell" data-act="vx" data-k="' + id + '" data-f="hospital" list="hosplist" value="' + E(d.r.hospital) + '"></td>' +
         '<td><input id="vx-n-' + id + '" class="in cell" data-act="vx" data-k="' + id + '" data-f="note" value="' + E(d.r.note) + '"></td>' +
         '<td class="small muted">' + (d.r.updated_at ? fmtTs(d.r.updated_at) : '') + '</td></tr>';
     });
   });
-  return html + '</table></div><datalist id="hosplist2">' + K.HOSPITALS.map(h => '<option value="' + E(h.name) + '">').join('') + '</datalist>';
+  return html + '</table></div>';
 }
 
 // ── 성장 계측 ──
