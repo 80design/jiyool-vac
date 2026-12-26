@@ -32,4 +32,5 @@
 - 서버(process-visit)는 정리 결과를 `visits.summary`에 통째로 쓴다. 사람이 직접 적은 내용은 녹음을 올리기 전에 `vax_records`의 `visit-own-<진료 id>`로 옮겨 보관하고, 화면에서 함께 보여 준다(`ownOf`, `putOwn`).
 - 처음부터 있던 기록(VISITS)에 올린 녹음은 `visits`에 한 줄을 만들고 `visit-rec-<날짜>`의 note에 그 id를 적어 잇는다(`linkedOf`, `linkBase`). 이어진 줄은 앱 목록에 따로 보이지 않는다.
 - 이미 녹음이나 받아쓴 글이 있는 기록에 새 파일을 올리면 덮어쓰게 된다. 앱에는 덮어쓰는 올리기 버튼을 만들지 않는다.
-- 관리자 화면(admin.html)은 녹음을 바꾸거나 다시 정리할 수 있다. 그 전에 `keepHandAndPatch`가 직접 적은 내용을 옮긴다. `byHand` 표시가 없는 예전 기록은 변경 이력(`admin_log`)에서 마지막으로 내용을 바꾼 쪽이 서버일 때만 자동 정리로 보고, 모르면 남긴다. 앱의 `ownOf`, `putOwn`, `linkedOf`, `eSave` 규칙을 바꾸면 관리자 화면도 같이 고친다.
+- 앱의 '요약 다시 만들기'와 '다시 하기'는 `remake`로 부른다. `keepHand`가 직접 적은 내용을 옮긴 뒤 서버를 부르므로 `runProcess`를 바로 부르지 않는다. 날짜나 제목만 고쳤을 때는 `byHand`를 붙이지 않는다.
+- 관리자 화면(admin.html)은 녹음을 바꾸거나 다시 정리할 수 있다. 그 전에 `keepHandAndPatch`가 직접 적은 내용을 옮긴다. `byHand` 표시가 없는 예전 기록은 변경 이력(`admin_log`)에서 마지막으로 내용을 바꾼 쪽이 서버일 때만 자동 정리로 보고, 모르면 남긴다. 앱의 `ownOf`, `putOwn`, `linkedOf`, `eSave`, `keepHand` 규칙을 바꾸면 관리자 화면도 같이 고친다.
