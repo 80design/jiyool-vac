@@ -80,6 +80,8 @@ tr.grp td{background:var(--bg2);font-weight:700;color:var(--t2);font-size:13px}
 textarea.in{resize:vertical;line-height:1.55}
 label.f{display:block;color:var(--t3);font-size:12.5px;margin:12px 0 5px}
 .muted{color:var(--t4)}
+.aibox{border:1px solid var(--l1);border-radius:10px;padding:10px 14px;line-height:1.6}
+.aibox p{margin:0 0 8px}.aibox ul{margin:2px 0 8px;padding-left:18px}
 .small{font-size:12.5px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .dh{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px}
@@ -327,8 +329,9 @@ async function setRec(key, patch, quiet) {
   loadLog().then(render).catch(() => {});
   if (!quiet) toast('저장했어요');
 }
-async function patchVisit(id, patch) {
-  const rows = await jsend('/rest/v1/visits?id=eq.' + id, 'PATCH', Object.assign({}, patch, { updated_at: new Date().toISOString() }));
+// at을 주면 그 updated_at 그대로일 때만 바꾼다(그사이 다른 곳에서 바뀌었으면 아무것도 돌려주지 않는다)
+async function patchVisit(id, patch, at) {
+  const rows = await jsend('/rest/v1/visits?id=eq.' + id + (at ? '&updated_at=eq.' + encodeURIComponent(at) : ''), 'PATCH', Object.assign({}, patch, { updated_at: new Date().toISOString() }));
   if (rows && rows[0]) S.visits = S.visits.map(v => v.id === id ? rows[0] : v);
   loadLog().then(render).catch(() => {});
   return rows && rows[0];
@@ -430,9 +433,68 @@ function baseOvr(date) {
   } catch (e) { return {}; }
 }
 function allVisits() {
-  const base = K.VISITS.map(v => Object.assign({ src: 'base', id: 'b-' + v.date, date: v.date, kind: v.kind, title: v.title, hospital: v.hospital, summary: v.summary, sections: v.sections || [], links: v.links || [], hidden: rec(hidKey(v.date)).done, hiddenAt: rec(hidKey(v.date)).date, v }, baseOvr(v.date)));
-  const db = S.visits.map(x => { const s = x.summary || {}; return { src: 'db', id: x.id, date: x.date, kind: x.kind, title: x.title || s.title || (x.kind + ' 기록'), hospital: x.hospital, summary: s.summary || '', sections: s.sections || [], links: [], hidden: !!x.deleted_at, hiddenAt: x.deleted_at, x }; });
+  const base = K.VISITS.map(v => Object.assign({ src: 'base', id: 'b-' + v.date, date: v.date, kind: v.kind, title: v.title, hospital: v.hospital, summary: v.summary, sections: v.sections || [], links: v.links || [], hidden: rec(hidKey(v.date)).done, hiddenAt: rec(hidKey(v.date)).date, v }, baseOvr(v.date), { lk: linkedOf(v.date) }));
+  const lk = linkIds();
+  const db = S.visits.filter(x => !lk[x.id]).map(x => { const s = ownOf(x) || x.summary || {}; return { src: 'db', id: x.id, date: x.date, kind: x.kind, title: x.title || (x.summary || {}).title || (x.kind + ' 기록'), hospital: x.hospital, summary: s.summary || '', sections: s.sections || [], links: [], hidden: !!x.deleted_at, hiddenAt: x.deleted_at, x }; });
   return base.concat(db).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+}
+// ── 녹음과 직접 적은 내용 (앱의 ownOf, putOwn, linkedOf와 같은 규칙) ──
+// 서버는 정리 결과를 visits.summary에 통째로 쓴다. 사람이 적은 내용은 그 전에 vax_records 'visit-own-<진료 id>'로 옮겨 둔다.
+// 처음부터 있던 기록에 앱에서 올린 녹음은 visits 한 줄로 들어 있고, 'visit-rec-<날짜>'의 note가 그 id다.
+const ownKey = id => 'visit-own-' + id;
+const recKey = d => 'visit-rec-' + d;
+const hasText = o => !!(o && (o.summary || (o.sections || []).length));
+const textKey = o => JSON.stringify([(o && o.summary) || '', secText(o && o.sections)]);
+function ownText(id) {
+  const r = rec(ownKey(id));
+  if (!r.done || !r.note) return null;
+  try { const o = JSON.parse(r.note); return { summary: String(o.summary || ''), sections: Array.isArray(o.sections) ? o.sections : [] }; } catch (e) { return null; }
+}
+function ownOf(x) { return x.summary && (!x.transcript || x.summary.byHand) ? null : ownText(x.id); }
+function putOwn(id, o) {
+  const has = hasText(o);
+  return setRec(ownKey(id), { done: has, date: todayISO(), hospital: '', note: has ? JSON.stringify({ summary: o.summary || '', sections: o.sections || [] }) : '' }, true);
+}
+function linkIds() { const o = {}; K.VISITS.forEach(v => { const r = rec(recKey(v.date)); if (r.done && r.note) o[r.note] = v.date; }); return o; }
+function linkedOf(date) { const r = rec(recKey(date)); return (r.done && r.note && S.visits.find(x => x.id === r.note)) || null; }
+async function freshVisit(id) {
+  const [rows] = await Promise.all([jget('/rest/v1/visits?select=*&id=eq.' + id), loadRecs()]);
+  if (!rows[0]) throw new Error('기록을 찾지 못했어요. 새로 불러와 주세요.');
+  return rows[0];
+}
+// 서버가 곧 덮어쓸 visits.summary에 사람이 적은 내용이 있으면 돌려준다.
+// 표시(byHand)가 없는 예전 기록은 변경 이력에서 마지막으로 내용을 바꾼 쪽을 본다. 서버 자동 처리가 확실할 때만 버린다.
+async function handText(cur) {
+  const s = cur.summary;
+  if (!hasText(s)) return null;
+  if (!cur.transcript || s.byHand) return s;
+  if (ownText(cur.id)) return null;
+  const log = await jget('/rest/v1/admin_log?select=actor,o:old_row->summary,n:new_row->summary&tbl=eq.visits&row_key=eq.' + cur.id + '&order=id.desc&limit=200');
+  const last = log.find(l => textKey(l.o) !== textKey(l.n));
+  return last && last.actor === 'service_role' && textKey(last.n) === textKey(s) ? null : s;
+}
+// 직접 적은 내용을 옮긴 뒤 visits를 바꾼다. 그사이 기록이 바뀌었으면 옮긴 것을 되돌리고 멈춘다.
+async function keepHandAndPatch(cur, patch) {
+  const hand = await handText(cur);
+  if (!hand && !patch) return;
+  let undo = null;
+  if (hand) {
+    const date = linkIds()[cur.id], key = date ? editKey(date) : ownKey(cur.id), was = rec(key);
+    undo = () => setRec(key, { done: was.done, date: was.date, hospital: was.hospital, note: was.note }, true);
+    try {
+      if (date) {
+        // 처음부터 있던 기록에 이어진 녹음: 앱은 그 기록의 내용만 보여 주므로 거기에 덧붙인다
+        const b = allVisits().find(v => v.src === 'base' && v.date === date);
+        await setRec(key, { done: true, date: todayISO(), hospital: '', note: JSON.stringify({ kind: b.kind, title: b.title, hospital: b.hospital, summary: b.summary, sections: b.sections.concat(hand.summary ? [{ h: '직접 적은 내용', items: [hand.summary] }] : [], hand.sections || []) }) }, true);
+      } else await putOwn(cur.id, hand);
+    } catch (e) { throw new Error('직접 적은 내용을 옮기지 못해 멈췄어요. 다시 해 주세요.'); }
+  }
+  const p = Object.assign({ summary: null }, patch);
+  if (hand && !cur.title && hand.title) p.title = hand.title;
+  if (await patchVisit(cur.id, p, cur.updated_at)) return;
+  if (undo) await undo();
+  await loadVisits();
+  const er = new Error('그사이 기록이 바뀌어 멈췄어요. 다시 해 주세요.'); er.unchanged = true; throw er;
 }
 const STATUS_TXT = { new: ['녹음 전', 'p-gray2'], uploaded: ['올림', 'p-gray'], transcribing: ['받아쓰는 중', 'p-org'], summarizing: ['요약 중', 'p-org'], done: ['정리 완료', 'p-blue'], error: ['실패', 'p-red'] };
 const inProgress = x => /^(uploaded|transcribing|summarizing)$/.test(x.status || '');
@@ -458,6 +520,8 @@ function keyLabel(l) {
   if ((m = k.match(/^visit-hide-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 숨김 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if ((m = k.match(/^visit-edit-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 고침 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if (/^rec-gap-/.test(k)) return '녹음 끊긴 구간';
+  if ((m = k.match(/^visit-own-(.+)$/))) { const x = S.visits.find(y => y.id === m[1]); return '직접 적은 진료 내용' + (x ? ' · ' + dot(x.date) + ' ' + (x.title || (x.summary || {}).title || '') : ''); }
+  if ((m = k.match(/^visit-rec-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 녹음 연결 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if ((m = k.match(/^info-(.+)$/))) return '기본정보 · ' + ((K.SECTIONS[m[1]] || {}).title || m[1]);
   if ((m = k.match(/^ask-(.+)$/))) return '물어볼 것 체크 · ' + askTitle(m[1]);
   if (/^grow-/.test(k)) { const r = l.new_row || l.old_row || {}; return '계측 · ' + dot(r.date); }
@@ -467,7 +531,7 @@ function keyLabel(l) {
 }
 function logGroup(l) {
   const k = l.row_key || '';
-  if (l.tbl === 'visits' || l.tbl === 'visit_docs' || /^visit-(hide|edit)-|^rec-gap-/.test(k)) return '진료';
+  if (l.tbl === 'visits' || l.tbl === 'visit_docs' || /^visit-(hide|edit|own|rec)-|^rec-gap-/.test(k)) return '진료';
   if (/^info-|^ask-/.test(k)) return '기본정보';
   if (/^grow-/.test(k)) return '계측';
   return '접종';
@@ -555,7 +619,7 @@ function homeView() {
     '<div class="grid g3">' +
     '<div class="card stat"><div class="k">다음 접종</div><div class="v">' + (nd ? E(dot(nd.date)) : '-') + '</div><div class="s">' + (nd ? (nd.diff === 0 ? '오늘' : nd.diff < 0 ? Math.abs(nd.diff) + '일 지남' : 'D-' + nd.diff) + ' · ' + E(nd.names.join(', ')) : '') + '</div></div>' +
     '<div class="card stat"><div class="k">다음 진료 (앱 상수)</div><div class="v">' + E(dot(K.MED_NEXT.date)) + '</div><div class="s">' + (mdiff >= 0 ? 'D-' + mdiff + ' · ' : '지남 · ') + E(K.MED_NEXT.title) + '</div></div>' +
-    '<div class="card stat"><div class="k">진료 기록</div><div class="v">' + allVisits().filter(v => !v.hidden).length + '건</div><div class="s">앱에서 추가 ' + S.visits.filter(x => !x.deleted_at).length + ' · 숨김 ' + hidden.length + '</div></div>' +
+    '<div class="card stat"><div class="k">진료 기록</div><div class="v">' + allVisits().filter(v => !v.hidden).length + '건</div><div class="s">앱에서 추가 ' + allVisits().filter(v => v.src === 'db' && !v.hidden).length + ' · 숨김 ' + hidden.length + '</div></div>' +
     '</div>' +
     '<div class="card"><h2>확인이 필요한 일</h2>' + (todo.length ? '<table>' + todo.join('') + '</table>' : '<div class="muted">지금은 없어요.</div>') + '</div>' +
     '<div class="card"><h2>최근 변경</h2>' + (recent.length ? '<table><tr><th>시각</th><th>대상</th><th>동작</th><th>누가</th></tr>' + recent.map(l => '<tr class="click" data-act="goto" data-p="log" data-id="' + l.id + '"><td class="small muted nw">' + fmtTs(l.at) + '</td><td>' + E(keyLabel(l)) + '</td><td>' + OP[l.op] + '</td><td class="small muted">' + E(ACTOR[l.actor] || l.actor) + '</td></tr>').join('') + '</table>' : '<div class="muted">변경 이력은 2026-12-12부터 쌓입니다. 아직 기록이 없어요.</div>') + '</div>';
@@ -566,16 +630,33 @@ function visitsView() {
   const all = allVisits();
   const list = all.filter(v => (S.vFilter === '전체' || (S.vFilter === '보이는 것' ? !v.hidden : v.hidden)) && (S.vKind === '전체' || v.kind === S.vKind));
   const chips = (arr, cur, act) => '<div class="chips">' + arr.map(t => '<button class="chip' + (cur === t ? ' on' : '') + '" data-act="' + act + '" data-v="' + t + '">' + t + '</button>').join('') + '</div>';
-  return head('진료 기록', '원래 기록(앱 코드) ' + K.VISITS.length + '건 · 앱에서 추가 ' + S.visits.length + '건. 모든 기록을 고칠 수 있고, 숨긴 기록은 앱 목록에서만 빠져 있어요.', '<button class="btn pri" data-act="newvisit">새 진료 기록</button>') +
+  return head('진료 기록', '원래 기록(앱 코드) ' + K.VISITS.length + '건 · 앱에서 추가 ' + all.filter(v => v.src === 'db').length + '건. 모든 기록을 고칠 수 있고, 숨긴 기록은 앱 목록에서만 빠져 있어요.', '<button class="btn pri" data-act="newvisit">새 진료 기록</button>') +
     '<div class="row" style="margin-bottom:12px">' + chips(['전체', '보이는 것', '숨긴 것'], S.vFilter, 'vfilter') + '<span class="sp"></span>' + chips(['전체', '검진', '접종', '진료', '출생'], S.vKind, 'vkind') + '</div>' +
     '<div class="tbl"><table><tr><th>날짜</th><th>월령</th><th>종류</th><th>제목</th><th>병원</th><th>출처</th><th>상태</th></tr>' +
     (list.length ? list.map(v => {
-      const st = v.src === 'db' ? STATUS_TXT[v.x.status] || [v.x.status, 'p-gray'] : null;
+      const x = v.x || v.lk, st = x ? STATUS_TXT[x.status] || [x.status, 'p-gray'] : null;
       return '<tr class="click' + (S.sel === 'v:' + v.id ? ' sel' : '') + (v.hidden ? ' dim' : '') + '" data-act="sel" data-v="v:' + v.id + '"><td class="nw">' + E(dot(v.date)) + '</td><td class="small muted nw">' + E(ageAt(v.date)) + '</td><td class="nw">' + E(v.kind) + '</td><td>' + E(v.title) + '</td><td class="small">' + E(v.hospital) + '</td><td class="small muted nw">' + (v.src === 'db' ? '앱에서 추가' : '원래 기록') + '</td><td class="nw">' + (v.hidden ? pill('숨김', 'p-gray') + ' ' : '') + (st ? pill(st[0], st[1]) : '') + '</td></tr>';
     }).join('') : '<tr><td colspan="7" class="empty">해당하는 기록이 없어요.</td></tr>') + '</table></div>';
 }
+// 녹음 상자. showAi: 직접 적은 내용이 따로 있어 녹음에서 정리한 내용을 나누어 보여 줄 때
+function recSection(x, showAi) {
+  const key = 'v' + x.id, ai = showAi && x.transcript && hasText(x.summary) ? x.summary : null;
+  return (x.error ? '<div class="err">' + E(x.error) + '</div>' : '') +
+    (S.msg[key] ? '<div class="err">' + E(S.msg[key]) + '</div>' : '') +
+    '<label class="f">녹음</label>' +
+    (x.audio_path ? (S.audio[x.id] ? '<audio controls style="width:100%" data-audio="' + x.id + '"></audio>' : '<button class="btn" data-act="listen" data-v="' + x.id + '">녹음 열기</button>') + '<div class="muted small mono" style="margin-top:4px">' + E(x.audio_path) + '</div>' + (x.drive_error && !x.drive_file_id ? '<div class="small" style="color:var(--red2);margin-top:4px">' + E(x.drive_error) + '</div>' : '') + '<div class="row" style="margin-top:6px">' + (x.audio_expires_at ? pill('삭제 예정 · ' + dot(toISO(new Date(x.audio_expires_at))), 'p-org') : pill('계속 보관', 'p-blue')) + (x.drive_file_id ? pill('드라이브 백업됨', 'p-blue') : x.drive_error ? pill('백업 실패', 'p-red') : pill('백업 전', 'p-gray')) + '<button class="btn sm" data-act="drivebk" data-v="' + x.id + '">' + (x.drive_file_id ? '드라이브에 다시 올리기' : '드라이브에 올리기') + '</button><button class="btn sm" data-act="dlaudio" data-v="' + x.id + '">내려받기</button><button class="btn sm" data-act="keepaudio" data-v="' + x.id + '">' + (x.audio_expires_at ? '계속 보관으로' : '30일 뒤 삭제로') + '</button></div>' : '<div class="muted small">' + (x.transcript ? '녹음은 보관 기간이 지나 지워졌어요. 받아쓴 글과 요약은 그대로예요.' : '녹음이 없어요.') + '</div>') +
+    '<div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">' + (x.audio_path ? '녹음 파일 바꾸기' : '녹음 파일 올리기') + '<input type="file" accept="audio/*,video/mp4" data-act="upaudio" data-v="' + x.id + '" style="display:none"></label>' +
+    '<button class="btn sm" data-act="proc" data-stage="transcribe" data-v="' + x.id + '"' + (!x.audio_path || inProgress(x) || S.busy[key] ? ' disabled' : '') + '>다시 받아쓰기·요약</button>' +
+    '<button class="btn sm" data-act="proc" data-stage="summarize" data-v="' + x.id + '"' + (!x.transcript || inProgress(x) || S.busy[key] ? ' disabled' : '') + '>요약만 다시</button></div>' +
+    (ai ? '<label class="f">녹음에서 정리한 내용</label><div class="aibox">' + (ai.summary ? '<p>' + E(ai.summary) + '</p>' : '') + (ai.sections || []).map(g => '<b>' + E(g.h) + '</b><ul>' + (g.items || []).map(i => '<li>' + E(i) + '</li>').join('') + '</ul>').join('') + '</div><div class="muted small" style="margin-top:4px">앱에서도 직접 적은 내용 아래에 따로 보여요. 녹음을 바꾸거나 다시 요약하면 이 부분만 바뀌어요.</div>' : '');
+}
+function trSection(x) {
+  return '<label class="f">받아쓰기 전문' + (x.transcript ? ' (' + x.transcript.length.toLocaleString() + '자)' : '') + '</label><textarea id="ve-tr" class="in" rows="8">' + E(x.transcript || '') + '</textarea>' +
+    '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="savetr" data-v="' + x.id + '">받아쓰기 저장</button><span class="muted small">고친 뒤 "요약만 다시"를 누르면 고친 글로 다시 요약해요.</span></div>';
+}
 function visitDetail(id) {
   if (id === 'new') return newVisitDetail();
+  if (linkIds()[id]) id = 'b-' + linkIds()[id];
   const v = allVisits().find(x => x.id === id);
   if (!v) return '';
   if (v.src === 'base') {
@@ -588,30 +669,25 @@ function visitDetail(id) {
       '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="be-sum" class="in" rows="3">' + E(v.summary) + '</textarea>' +
       '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="be-sec" class="in" rows="14">' + E(secText(v.sections)) + '</textarea>' +
       '<div class="row" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="savebase" data-v="' + v.date + '"' + (S.busy.hb ? ' disabled' : '') + '>저장</button><span class="muted small">날짜는 바꿀 수 없어요. 고친 내용은 앱에 바로 반영돼요.</span></div>' +
+      (v.lk ? '<div class="card" style="margin-top:22px"><div class="row"><h2 style="margin:0">이 기록에 올린 녹음</h2><span class="sp"></span>' + (STATUS_TXT[v.lk.status] ? pill(STATUS_TXT[v.lk.status][0], STATUS_TXT[v.lk.status][1]) : '') + (v.lk.deleted_at ? pill('숨김 · ' + fmtTs(v.lk.deleted_at), 'p-gray') + '<button class="btn sm" data-act="unhidedb" data-v="' + v.lk.id + '">되돌리기</button>' : '') + '</div>' + recSection(v.lk, true) + trSection(v.lk) +
+        '<div class="row" style="margin-top:14px"><button class="btn sm red" data-act="purge" data-v="' + v.lk.id + '">녹음과 정리한 내용 완전 삭제</button><span class="muted small">위의 진료 기록은 그대로 남아요.</span></div></div>' : '') +
       docsSection(v) +
       (v.links.length ? '<label class="f">노션 링크</label><div class="row">' + v.links.map(l => '<a class="btn sm" href="' + E(l.url) + '" target="_blank" rel="noopener">' + E(l.label) + '</a>').join('') + '</div>' : '');
   }
-  const x = v.x, s = x.summary || {}, key = 'v' + x.id;
+  const x = v.x, s = ownOf(x) || x.summary || {}, key = 'v' + x.id;
   const st = STATUS_TXT[x.status] || [x.status, 'p-gray'];
   const sel = (n, cur, opts) => '<select id="' + n + '" class="in">' + opts.map(o => '<option' + (o === cur ? ' selected' : '') + '>' + E(o) + '</option>').join('') + '</select>';
   return '<div class="dh"><div><div class="muted small">' + E(ageAt(x.date)) + ' · 앱에서 추가 · ' + fmtTs(x.created_at) + '</div><h3>' + E(v.title) + '</h3></div></div>' +
     '<div class="row" style="margin-top:8px">' + pill(st[0], st[1]) + (x.deleted_at ? pill('숨김 · ' + fmtTs(x.deleted_at), 'p-gray') : '') + '<span class="sp"></span>' +
     (x.deleted_at ? '<button class="btn pri" data-act="unhidedb" data-v="' + x.id + '">되돌리기</button>' : '<button class="btn" data-act="hidedb" data-v="' + x.id + '">앱 목록에서 숨기기</button>') + '</div>' +
-    (x.error ? '<div class="err">' + E(x.error) + '</div>' : '') +
-    (S.msg[key] ? '<div class="err">' + E(S.msg[key]) + '</div>' : '') +
-    '<label class="f">녹음</label>' +
-    (x.audio_path ? (S.audio[x.id] ? '<audio controls style="width:100%" data-audio="' + x.id + '"></audio>' : '<button class="btn" data-act="listen" data-v="' + x.id + '">녹음 열기</button>') + '<div class="muted small mono" style="margin-top:4px">' + E(x.audio_path) + '</div>' + (x.drive_error && !x.drive_file_id ? '<div class="small" style="color:var(--red2);margin-top:4px">' + E(x.drive_error) + '</div>' : '') + '<div class="row" style="margin-top:6px">' + (x.audio_expires_at ? pill('삭제 예정 · ' + dot(toISO(new Date(x.audio_expires_at))), 'p-org') : pill('계속 보관', 'p-blue')) + (x.drive_file_id ? pill('드라이브 백업됨', 'p-blue') : x.drive_error ? pill('백업 실패', 'p-red') : pill('백업 전', 'p-gray')) + '<button class="btn sm" data-act="drivebk" data-v="' + x.id + '">' + (x.drive_file_id ? '드라이브에 다시 올리기' : '드라이브에 올리기') + '</button><button class="btn sm" data-act="dlaudio" data-v="' + x.id + '">내려받기</button><button class="btn sm" data-act="keepaudio" data-v="' + x.id + '">' + (x.audio_expires_at ? '계속 보관으로' : '30일 뒤 삭제로') + '</button></div>' : '<div class="muted small">' + (x.transcript ? '녹음은 보관 기간이 지나 지워졌어요. 받아쓴 글과 요약은 그대로예요.' : '녹음이 없어요.') + '</div>') +
-    '<div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">' + (x.audio_path ? '녹음 파일 바꾸기' : '녹음 파일 올리기') + '<input type="file" accept="audio/*,video/mp4" data-act="upaudio" data-v="' + x.id + '" style="display:none"></label>' +
-    '<button class="btn sm" data-act="proc" data-stage="transcribe" data-v="' + x.id + '"' + (!x.audio_path || inProgress(x) || S.busy[key] ? ' disabled' : '') + '>다시 받아쓰기·요약</button>' +
-    '<button class="btn sm" data-act="proc" data-stage="summarize" data-v="' + x.id + '"' + (!x.transcript || inProgress(x) || S.busy[key] ? ' disabled' : '') + '>요약만 다시</button></div>' +
+    recSection(x, !!ownOf(x)) +
     '<div class="grid g2" style="gap:10px"><div><label class="f">날짜</label><input id="ve-date" type="date" class="in" value="' + E(x.date) + '"></div><div><label class="f">종류</label>' + sel('ve-kind', x.kind, K.V_KINDS) + '</div></div>' +
-    '<label class="f">제목</label><input id="ve-title" class="in" value="' + E(x.title || s.title || '') + '">' +
+    '<label class="f">제목</label><input id="ve-title" class="in" value="' + E(x.title || (x.summary || {}).title || '') + '">' +
     '<label class="f">병원</label><input id="ve-hosp" class="in" value="' + E(x.hospital) + '">' +
     '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="ve-sum" class="in" rows="3">' + E(s.summary || '') + '</textarea>' +
     '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="ve-sec" class="in" rows="10">' + E(secText(s.sections)) + '</textarea>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="savevisit" data-v="' + x.id + '"' + (S.busy[key] ? ' disabled' : '') + '>저장</button></div>' +
-    '<label class="f">받아쓰기 전문' + (x.transcript ? ' (' + x.transcript.length.toLocaleString() + '자)' : '') + '</label><textarea id="ve-tr" class="in" rows="8">' + E(x.transcript || '') + '</textarea>' +
-    '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="savetr" data-v="' + x.id + '">받아쓰기 저장</button><span class="muted small">고친 뒤 "요약만 다시"를 누르면 고친 글로 다시 요약해요.</span></div>' +
+    trSection(x) +
     docsSection(v) +
     '<div class="card" style="margin-top:22px;border-color:#FFD4D6"><h2 style="color:var(--red2)">완전 삭제</h2><div class="muted small" style="margin-bottom:10px">기록과 녹음 파일을 서버에서 지웁니다. 변경 이력에는 기록 내용이 남지만 녹음 파일은 되살릴 수 없어요.</div><button class="btn red" data-act="purge" data-v="' + x.id + '">완전 삭제</button></div>';
 }
@@ -956,11 +1032,24 @@ async function uploadAudio(id, file) {
   const type = file.type || 'audio/mp4';
   const ext = (file.name.match(/\.([a-z0-9]+)$/i) || [])[1] || (/webm/.test(type) ? 'webm' : /mpeg|mp3/.test(type) ? 'mp3' : /wav/.test(type) ? 'wav' : 'm4a');
   const path = FAMILY + '/' + id + '-' + Date.now() + '.' + ext.toLowerCase();
-  const old = (S.visits.find(v => v.id === id) || {}).audio_path;
+  const was = S.visits.find(v => v.id === id) || {}, old = was.audio_path;
   const res = await api('/storage/v1/object/visit-audio/' + path, { method: 'POST', headers: { 'Content-Type': type, 'x-upsert': 'true' }, body: file });
   if (!res.ok) throw new Error('녹음을 올리지 못했어요 (' + res.status + ')');
-  await patchVisit(id, { audio_path: path, audio_mime: type, status: 'uploaded', error: null, transcript: null, summary: null });
+  const drop = () => api('/storage/v1/object/visit-audio/' + path, { method: 'DELETE' }).catch(() => {});
+  // 앱에서 방금 적거나 올린 것을 덮지 않도록 지금 서버에 있는 내용을 보고 바꾼다
+  let cur = null;
+  try {
+    cur = await freshVisit(id);
+    if ((cur.audio_path || '') !== (old || '') || (cur.transcript || '') !== (was.transcript || '')) { await loadVisits(); throw new Error('다른 곳에서 먼저 바뀐 녹음이 있어 멈췄어요. 확인하고 다시 해 주세요.'); }
+    await keepHandAndPatch(cur, { audio_path: path, audio_mime: type, status: 'uploaded', error: null, transcript: null, summary: null });
+  } catch (e) {
+    // 저장 응답만 끊긴 경우가 있어, 서버 기록이 새 파일을 가리키지 않을 때만 올린 파일을 지운다
+    const now = await jget('/rest/v1/visits?select=audio_path&id=eq.' + id).catch(() => null);
+    if (e.unchanged || (now && now[0] && now[0].audio_path !== path)) await drop();
+    throw e;
+  }
   if (old && old !== path) await api('/storage/v1/object/visit-audio/' + old, { method: 'DELETE' }).catch(() => {});
+  if (rec('rec-gap-' + id).note) await setRec('rec-gap-' + id, { done: false, date: todayISO(), hospital: '', note: '' }, true).catch(() => {}); // 끊긴 구간은 예전 녹음의 것
   delete S.audio[id];
   await runProcess(id, 'transcribe');
   loadFiles().then(render).catch(() => {});
@@ -990,7 +1079,11 @@ async function revert(l) {
   } else {
     const o = l.old_row, id = l.row_key;
     if (l.op === 'INSERT') await patchVisit(id, { deleted_at: new Date().toISOString() });
-    else if (l.op === 'UPDATE') { const p = Object.assign({}, o); delete p.id; delete p.family; delete p.created_at; await patchVisit(id, p); }
+    else if (l.op === 'UPDATE') {
+      const p = Object.assign({}, o); delete p.id; delete p.family; delete p.created_at; await patchVisit(id, p);
+      // 옮겨 둔 내용이 제자리로 돌아왔으면 같은 글이 두 번 보이지 않게 한다
+      if (hasText(o.summary) && ownText(id) && textKey(ownText(id)) === textKey(o.summary)) await putOwn(id, {});
+    }
     else { await jsend('/rest/v1/visits', 'POST', o); await loadVisits(); }
   }
   await loadLog();
@@ -1043,27 +1136,44 @@ root.addEventListener('click', e => {
     case 'drivebk': guard('v' + v, async () => { const res = await api('/functions/v1/drive-backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: v, force: true }) }); if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || ('백업을 시작하지 못했어요 (' + res.status + ')')); } toast('드라이브에 올리는 중이에요. 잠시 뒤 새로고침해 주세요.'); }); break;
     case 'keepaudio': guard('v' + v, async () => { const x = S.visits.find(y => y.id === v); await patchVisit(v, { audio_expires_at: x.audio_expires_at ? null : new Date(Date.now() + 30 * 86400000).toISOString() }); toast('바꿨어요'); }); break;
     case 'listen': guard('v' + v, async () => { const x = S.visits.find(y => y.id === v); S.audio[v] = await signed(x.audio_path); }); break;
-    case 'proc': if (t.dataset.stage === 'transcribe' && !confirm('받아쓰기부터 다시 할까요? 지금 받아쓴 글과 요약은 새 결과로 바뀌어요.')) break;
-      if (t.dataset.stage === 'summarize' && !confirm('요약을 다시 만들까요? 직접 고친 요약은 새 결과로 바뀌어요.')) break;
-      guard('v' + v, async () => { await runProcess(v, t.dataset.stage); toast('시작했어요. 끝나면 자동으로 바뀌어요.'); }); break;
+    case 'proc': if (t.dataset.stage === 'transcribe' && !confirm('받아쓰기부터 다시 할까요? 받아쓴 글과 녹음에서 정리한 내용은 새 결과로 바뀌고, 직접 적은 내용은 그대로 남아요.')) break;
+      if (t.dataset.stage === 'summarize' && !confirm('요약을 다시 만들까요? 녹음에서 정리한 내용은 새 결과로 바뀌고, 직접 적은 내용은 그대로 남아요.')) break;
+      guard('v' + v, async () => { await keepHandAndPatch(await freshVisit(v)); await runProcess(v, t.dataset.stage); toast('시작했어요. 끝나면 자동으로 바뀌어요.'); }); break;
     case 'savevisit': guard('v' + v, async () => {
-      const x = S.visits.find(y => y.id === v), s = x.summary || {};
+      const x = S.visits.find(y => y.id === v);
       const date = val('ve-date');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error('날짜를 확인해 주세요.');
-      const title = (val('ve-title') || '').trim();
-      const summary = Object.assign({}, s, { title, summary: (val('ve-sum') || '').trim(), sections: parseSecText(val('ve-sec')) });
-      await patchVisit(v, { date, kind: val('ve-kind'), title, hospital: (val('ve-hosp') || '').trim(), summary });
+      const text = { summary: (val('ve-sum') || '').trim(), sections: parseSecText(val('ve-sec')) };
+      const meta = { date, kind: val('ve-kind'), title: (val('ve-title') || '').trim(), hospital: (val('ve-hosp') || '').trim() };
+      const seen = textKey(ownOf(x) || x.summary), cur = await freshVisit(v), own = ownOf(cur);
+      const stale = async () => { await loadVisits(); throw new Error('그사이 기록이 바뀌었어요. 확인하고 다시 저장해 주세요.'); };
+      if (textKey(own || cur.summary) !== seen) await stale();
+      const norm = o => textKey({ summary: ((o && o.summary) || '').trim(), sections: parseSecText(secText(o && o.sections)) });
+      const changed = textKey(text) !== norm(own || cur.summary);
+      // 녹음이 올라가 있고 아직 정리 전이면 visits.summary에 적어도 서버가 덮으므로 따로 보관한다 (앱의 eSave와 같은 규칙)
+      const apart = !!own || inProgress(cur) || (!!cur.audio_path && !cur.transcript);
+      if (changed && apart) await putOwn(v, text);
+      else if (changed) meta.summary = Object.assign({}, cur.summary, { title: meta.title }, text, { byHand: true });
+      else if (!apart && cur.summary) meta.summary = Object.assign({}, cur.summary, { title: meta.title });
+      if (!await patchVisit(v, meta, meta.summary ? cur.updated_at : '')) await stale();
       toast('저장했어요');
     }); break;
-    case 'savetr': guard('v' + v, async () => { await patchVisit(v, { transcript: val('ve-tr') || null }); toast('받아쓰기를 저장했어요'); }); break;
+    case 'savetr': guard('v' + v, async () => {
+      const tr = val('ve-tr') || null, cur = await freshVisit(v), p = { transcript: tr };
+      // 받아쓴 글이 없으면 앱은 visits.summary를 직접 적은 내용으로 본다. 그 구분이 뒤바뀌지 않게 한다
+      if (!tr && ownOf(cur) && cur.summary) throw new Error('직접 적은 내용이 따로 있는 기록은 받아쓰기를 비울 수 없어요.');
+      if (tr && !cur.transcript && hasText(cur.summary)) p.summary = Object.assign({}, cur.summary, { byHand: true });
+      if (!await patchVisit(v, p, cur.updated_at)) throw new Error('그사이 기록이 바뀌었어요. 다시 저장해 주세요.'); toast('받아쓰기를 저장했어요'); }); break;
     case 'purge': {
       const x = S.visits.find(y => y.id === v);
-      if (!confirm('이 진료 기록과 녹음 파일을 서버에서 완전히 지울까요?')) break;
+      if (!confirm(linkIds()[v] ? '이 기록에 올린 녹음 파일과 정리한 내용을 서버에서 완전히 지울까요? 원래 진료 기록은 남아요.' : '이 진료 기록과 녹음 파일을 서버에서 완전히 지울까요?')) break;
       if (!confirm('정말 지울까요? 녹음 파일은 되살릴 수 없어요.')) break;
       guard('v' + v, async () => {
         if (x.audio_path) { const r = await api('/storage/v1/object/visit-audio/' + x.audio_path, { method: 'DELETE' }); if (!r.ok && r.status !== 404) throw new Error('녹음 파일을 지우지 못했어요 (' + r.status + ')'); }
         await jsend('/rest/v1/visits?id=eq.' + v, 'DELETE', null, 'return=minimal');
-        S.visits = S.visits.filter(y => y.id !== v); S.sel = null;
+        const lk = linkIds()[v];
+        S.visits = S.visits.filter(y => y.id !== v); S.sel = lk ? 'v:b-' + lk : null;
+        for (const k of [ownKey(v), 'rec-gap-' + v, lk ? recKey(lk) : '']) if (k && rec(k).note) await setRec(k, { done: false, date: '', hospital: '', note: '' }, true);
         await Promise.all([loadLog(), loadFiles()]);
         toast('완전히 지웠어요');
       });
@@ -1149,7 +1259,7 @@ root.addEventListener('change', e => {
   }
   else if (a === 'docup') { const f = t.files && t.files[0]; const ref = t.dataset.v; t.value = ''; if (f) guard('doc', () => uploadDoc(ref, f)); }
   else if (a === 'docname') { const d = S.docs.find(x => x.id === t.dataset.v); const nv = t.value.trim(); if (d && nv && nv !== d.label) guard('doc', async () => { await jsend('/rest/v1/visit_docs?id=eq.' + d.id, 'PATCH', { label: nv, updated_at: new Date().toISOString() }); await loadDocs(); loadLog().then(render).catch(() => {}); toast('이름을 바꿨어요'); }); }
-  else if (a === 'upaudio') { const f = t.files && t.files[0]; const id = t.dataset.v; if (f && confirm('이 파일로 녹음을 바꾸고 받아쓰기·요약을 다시 할까요?')) guard('v' + id, async () => { await uploadAudio(id, f); toast('올렸어요. 받아쓰기를 시작했어요.'); }); }
+  else if (a === 'upaudio') { const f = t.files && t.files[0]; const id = t.dataset.v; if (f && confirm('이 파일로 녹음을 올리고 받아쓰기·요약을 할까요? 직접 적은 내용은 그대로 남아요.')) guard('v' + id, async () => { await uploadAudio(id, f); toast('올렸어요. 받아쓰기를 시작했어요.'); }); }
 });
 root.addEventListener('input', e => {
   const t = e.target;
