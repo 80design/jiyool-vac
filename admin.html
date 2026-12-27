@@ -685,6 +685,7 @@ function keyLabel(l) {
   let m;
   if ((m = k.match(/^visit-hide-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 숨김 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
   if ((m = k.match(/^visit-edit-(.+)$/))) { const v = K.VISITS.find(x => x.date === m[1]); return '진료 고침 · ' + dot(m[1]) + ' ' + (v ? v.title : ''); }
+  if ((m = k.match(/^visit-dr-(.+)$/))) { const x = S.visits.find(y => y.id === m[1]) || K.VISITS.find(y => y.date === m[1]); return '진료 담당의사' + (x ? ' · ' + dot(x.date) : ''); }
   if (/^rec-gap-/.test(k)) return '녹음 끊긴 구간';
   if (k === K.HOSP_KEY) return '병원 이름 바꿈 · 처음부터 있던 기록';
   if ((m = k.match(/^visit-own-(.+)$/))) { const x = S.visits.find(y => y.id === m[1]); return '직접 적은 진료 내용' + (x ? ' · ' + dot(x.date) + ' ' + (x.title || (x.summary || {}).title || '') : ''); }
@@ -698,7 +699,7 @@ function keyLabel(l) {
 }
 function logGroup(l) {
   const k = l.row_key || '';
-  if (l.tbl === 'visits' || l.tbl === 'visit_docs' || /^visit-(hide|edit|own|rec)-|^rec-gap-/.test(k)) return '진료';
+  if (l.tbl === 'visits' || l.tbl === 'visit_docs' || /^visit-(hide|edit|own|rec|dr)-|^rec-gap-/.test(k)) return '진료';
   if (/^info-|^ask-/.test(k) || k === K.HOSP_KEY) return '기본정보';
   if (/^grow-/.test(k)) return '계측';
   return '접종';
