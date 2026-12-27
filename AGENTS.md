@@ -48,3 +48,9 @@
 - 병원 이름이 저장되는 자리는 `visits.hospital`, `vax_records.hospital`(접종, 성장), `visit-edit-<날짜>`와 `info-hosp`의 note, 그리고 처음부터 있던 기록(`app_private`)이다. 이름을 저장하는 자리를 새로 만들면 앱의 `hospNames`와 관리자 화면의 `hospUses`, `hospSteps`를 함께 고친다.
 - `app_private`는 화면에서 쓸 수 없다. 대신 `vax_records`의 `hosp-names`에 `{ 옛 이름: 새 이름 }`을 적고, 앱과 관리자 화면이 같은 `withHospNames`로 겹쳐 읽는다.
 - 저장은 옛 값이 그대로일 때만 되는 조건을 붙이고, 병원 칸만 보낸다(`hospApply`). 하나라도 어긋나면 모두 되돌린다(`hospRollback`). 되돌리지 못하면 작업 기록(`vaxbook-hosp-job`)을 남겨 다음에 열 때 알린다. 조건 없이 줄 전체를 쓰는 `setRec`로 이름을 바꾸지 않는다.
+
+## 새로고침해도 보던 화면 유지
+
+- 화면 상태는 `pagehide` 때 `sessionStorage`(`vaxbook-nav`)에 적고 다음 로딩에서 되돌린다. 새 화면이나 펼침 상태를 만들면 `NAV_FIELDS`에 더한다.
+- 여기에는 화면 이름과 항목 id만 담는다. 적던 내용, 검색어, 이름은 담지 않는다. 주소 표시줄은 쓰지 않는다.
+- 알림을 눌러 연 경우(`pendingDeep`)에는 되돌리지 않는다.
