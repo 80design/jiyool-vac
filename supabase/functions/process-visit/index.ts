@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { notify } from "./notify.ts";
+import { summaryLines } from "./text.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -21,7 +22,7 @@ const SCHEMA = {
   required: ["title", "summary", "sections"],
   properties: {
     title: { type: "string", description: "진료 제목. 짧게. 예: '감기 진료', '6개월 예방접종 (3차)'" },
-    summary: { type: "string", description: "카드에 보일 한두 문장 요약" },
+    summary: { type: "string", description: "카드에 보일 요약. 최대 3줄, 한 줄에 한 가지씩 짧게 쓰고 줄바꿈 문자로 나눈다. 짧은 진료는 1~2줄" },
     sections: {
       type: "array",
       items: {
@@ -57,6 +58,7 @@ const system = (p: Profile) => `너는 부모가 소아과 진료실에서 녹�
 - 약 이름, 용량(ml, mg), 횟수, 다음 방문 날짜, 키·몸무게 같은 숫자는 들린 그대로 정확히 옮긴다. 받아쓰기가 틀렸을 수 있는 숫자나 약 이름은 '확인 필요'에도 적는다.
 - 소제목은 내용이 있을 때만 쓴다: 진찰 소견, 의사 설명, 처방·약, 생활 안내, 후속 조치, 확인 필요.
 - 각 항목은 한 문장 안팎으로 짧게 쓴다.
+- summary는 최대 3줄이다. 내용이 적으면 억지로 3줄을 채우지 않는다.
 - 의사의 판단과 부모의 말은 구분한다. 진단을 새로 추측하지 않는다.`;
 
 // ── API 사용량 기록 (api_usage 표) ──
@@ -299,6 +301,8 @@ Deno.serve(async (req) => {
         if (!v.transcript) throw new Error("받아쓴 글이 없어요.");
         await set({ status: "summarizing", error: null });
         const s = await summarize(v.transcript, v, await loadProfile(admin, family), log);
+        s.summary = summaryLines(s.summary);
+        s.sumBy = "ai"; // AI가 만든 요약. 사람이 본문을 고치면 앱이 다시 만든다
         await set({ status: "done", summary: s, title: v.title || s.title || "" });
         await notify(admin, family, { ...v, summary: s, title: v.title || s.title || "" }, "visit_done");
       }

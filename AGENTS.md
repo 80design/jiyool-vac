@@ -40,6 +40,15 @@
 
 - 담당의사는 `vax_records`의 `visit-dr-<날짜 또는 진료 id>`(진료 카드의 key)의 note에만 둔다(`drOf`, `putDr`). `visits`의 칸이나 summary에 넣지 않는다. 의사 이름을 코드나 이 저장소에 적지 않고, AI에 보내는 글에도 넣지 않는다. 관리자 화면에는 아직 보이거나 고치는 곳이 없다.
 
+## 직접 적은 내용의 AI 요약
+
+- 요약 칸을 비우고 저장하면 앱이 내용을 먼저 저장하고(`sumBy:'ai'`, `sumState:'wait'`, `sumReq`, `sumAt`) `note-summary` 함수를 부른다. 함수는 요청 번호와 본문이 그대로일 때만 요약을 채우고, 실패하면 `sumState:'fail'`을 적는다. 2분이 지나도 `wait`이면 앱은 실패로 보고 "다시 시도"를 보인다.
+- 표시는 요약이 있는 자리(`visits.summary`, `visit-own-<id>`, `visit-edit-<날짜>`)에 함께 저장한다. 요약 칸이 있는 객체를 새로 만들거나 옮길 때는 `sumMark`, `sumPack`으로 표시를 남긴다.
+- `sumBy`가 없는 요약은 사람이 쓴 것이다. AI가 덮어쓰지 않는다. AI 요약은 본문을 고쳐 저장할 때만 새로 만든다(`sumNext`). 이 규칙은 앱과 관리자 화면에 같이 있다.
+- `aiUrgentInput`에는 `sumBy:'ai'`인 요약을 넣지 않는다. 넣으면 요약이 채워질 때마다 응급 증상 항목을 다시 만든다.
+- 요약은 최대 3줄이다(녹음 정리도 같다). 본문의 링크 주소와 담당의사 이름은 AI에 보내지 않는다. 직접 적은 기록의 요약은 알림을 보내지 않는다.
+- `supabase/functions/note-summary/text.ts`와 `process-visit/text.ts`는 같은 파일이다. 함께 고친다.
+
 ## 병원 이름 제안
 
 - 병원 이름을 적는 칸은 `hospHint`로 제안을 붙인다. 칸을 새로 만들면 `data-hsi`, focus, blur 손잡이와 바로 아래 `data-hs` 상자를 함께 넣는다. 아이폰에서 확실히 보이도록 브라우저의 `datalist`를 쓰지 않는다(관리자 화면은 데스크탑 전용이라 `datalist`를 쓴다).

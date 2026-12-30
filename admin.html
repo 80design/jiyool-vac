@@ -81,7 +81,7 @@ textarea.in{resize:vertical;line-height:1.55}
 label.f{display:block;color:var(--t3);font-size:12.5px;margin:12px 0 5px}
 .muted{color:var(--t4)}
 .aibox{border:1px solid var(--l1);border-radius:10px;padding:10px 14px;line-height:1.6}
-.aibox p{margin:0 0 8px}.aibox ul{margin:2px 0 8px;padding-left:18px}
+.aibox p{margin:0 0 8px;white-space:pre-line}.aibox ul{margin:2px 0 8px;padding-left:18px}
 .small{font-size:12.5px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 .dh{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:6px}
@@ -431,7 +431,7 @@ function baseOvr(date) {
   if (!r.done || !r.note) return {};
   try {
     const o = JSON.parse(r.note), out = { edited: true, editedAt: r.date };
-    ['kind', 'title', 'hospital', 'summary'].forEach(k => { if (typeof o[k] === 'string') out[k] = o[k]; });
+    ['kind', 'title', 'hospital', 'summary', 'sumBy', 'sumState', 'sumReq', 'sumAt'].forEach(k => { if (typeof o[k] === 'string') out[k] = o[k]; });
     if (Array.isArray(o.sections)) out.sections = o.sections;
     if (!K.KIND[out.kind]) delete out.kind;
     return out;
@@ -450,15 +450,48 @@ const ownKey = id => 'visit-own-' + id;
 const recKey = d => 'visit-rec-' + d;
 const hasText = o => !!(o && (o.summary || (o.sections || []).length));
 const textKey = o => JSON.stringify([(o && o.summary) || '', secText(o && o.sections)]);
+// ── 직접 적은 기록의 요약 (앱의 sumMark, sumNext, askSummary와 같은 규칙) ──
+// sumBy:'ai'는 AI가 만든 요약(없으면 사람이 쓴 것), sumState는 'wait'·'fail', sumReq는 요청 번호
+const SUM_WAIT_MS = 120000;
+function sumMark(o) { const m = {}; ['sumBy', 'sumState', 'sumReq', 'sumAt'].forEach(k => { if (o && o[k]) m[k] = o[k]; }); return m; }
+function sumPack(summary, sections, marks) { return Object.assign({ summary, sections }, sumMark(marks)); }
+const sumFresh = o => !!o && o.sumState === 'wait' && Date.now() - Date.parse(o.sumAt || 0) < SUM_WAIT_MS;
+const sumHasBody = sections => (sections || []).some(x => (x.items || []).some(i => String(i).replace(/\[([^\]]*)\]\(https?:\/\/[^\s)]+\)/g, '$1').replace(/https?:\/\/[^\s<>]+/g, '').trim()));
+function sumNext(old, typed, touched, sections) {
+  const was = String(old.summary || '').trim(), ai = old.sumBy === 'ai';
+  const changed = JSON.stringify(sections) !== JSON.stringify(parseSecText(secText(old.sections)));
+  // 요약에 실패한 기록을 빈 칸 그대로 저장하면 다시 요청한다
+  const retry = ai && !!old.sumState && !sumFresh(old);
+  if (touched && typed) return { next: sumPack(typed, sections), ask: false };
+  if (!touched) {
+    if (!ai && was) return { next: sumPack(was, sections), ask: false };
+    if (!changed && !retry) return { next: sumPack(was, sections, old), ask: false };
+  }
+  if (!sumHasBody(sections)) return { next: sumPack('', sections), ask: false };
+  return { next: sumPack('', sections, { sumBy: 'ai', sumState: 'wait', sumReq: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), sumAt: new Date().toISOString() }), ask: true };
+}
+const sumNote = o => !o || !o.sumState ? '' : sumFresh(o) ? '<div class="muted small" style="margin-top:4px">AI가 요약을 만드는 중이에요.</div>' : '<div class="err">요약하지 못했어요. 요약 칸을 비운 채 저장하면 다시 시도해요.</div>';
+async function askSummary(target, req) {
+  try {
+    const res = await api('/functions/v1/note-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ req }, target)) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+  } catch (e) { toast('저장은 됐지만 요약을 시작하지 못했어요. 2분 뒤 요약 칸을 비운 채 다시 저장해 주세요.', true); }
+}
+function sumPending() {
+  return S.visits.some(x => sumFresh(x.summary)) || Object.keys(S.recs).some(k => {
+    if (!/^visit-(own|edit)-/.test(k) || !S.recs[k].done) return false;
+    try { return sumFresh(JSON.parse(S.recs[k].note)); } catch (e) { return false; }
+  });
+}
 function ownText(id) {
   const r = rec(ownKey(id));
   if (!r.done || !r.note) return null;
-  try { const o = JSON.parse(r.note); return { summary: String(o.summary || ''), sections: Array.isArray(o.sections) ? o.sections : [] }; } catch (e) { return null; }
+  try { const o = JSON.parse(r.note); return sumPack(String(o.summary || ''), Array.isArray(o.sections) ? o.sections : [], o); } catch (e) { return null; }
 }
 function ownOf(x) { return x.summary && (!x.transcript || x.summary.byHand) ? null : ownText(x.id); }
 function putOwn(id, o) {
   const has = hasText(o);
-  return setRec(ownKey(id), { done: has, date: todayISO(), hospital: '', note: has ? JSON.stringify({ summary: o.summary || '', sections: o.sections || [] }) : '' }, true);
+  return setRec(ownKey(id), { done: has, date: todayISO(), hospital: '', note: has ? JSON.stringify(sumPack(o.summary || '', o.sections || [], o)) : '' }, true);
 }
 function linkIds() { const o = {}; K.VISITS.forEach(v => { const r = rec(recKey(v.date)); if (r.done && r.note) o[r.note] = v.date; }); return o; }
 function linkedOf(date) { const r = rec(recKey(date)); return (r.done && r.note && S.visits.find(x => x.id === r.note)) || null; }
@@ -490,7 +523,7 @@ async function keepHandAndPatch(cur, patch) {
       if (date) {
         // 처음부터 있던 기록에 이어진 녹음: 앱은 그 기록의 내용만 보여 주므로 거기에 덧붙인다
         const b = allVisits().find(v => v.src === 'base' && v.date === date);
-        await setRec(key, { done: true, date: todayISO(), hospital: '', note: JSON.stringify({ kind: b.kind, title: b.title, hospital: b.hospital, summary: b.summary, sections: b.sections.concat(hand.summary ? [{ h: '직접 적은 내용', items: [hand.summary] }] : [], hand.sections || []) }) }, true);
+        await setRec(key, { done: true, date: todayISO(), hospital: '', note: JSON.stringify(Object.assign({ kind: b.kind, title: b.title, hospital: b.hospital }, sumMark(b), { summary: b.summary, sections: b.sections.concat(hand.summary && hand.sumBy !== 'ai' ? [{ h: '직접 적은 내용', items: [hand.summary] }] : [], hand.sections || []) })) }, true);
       } else await putOwn(cur.id, hand);
     } catch (e) { throw new Error('직접 적은 내용을 옮기지 못해 멈췄어요. 다시 해 주세요.'); }
   }
@@ -834,7 +867,7 @@ function visitDetail(id) {
       '<label class="f">종류</label><select id="be-kind" class="in">' + Object.keys(K.KIND).map(o => '<option' + (o === v.kind ? ' selected' : '') + '>' + E(o) + '</option>').join('') + '</select>' +
       '<label class="f">제목</label><input id="be-title" class="in" value="' + E(v.title) + '">' +
       '<label class="f">병원</label><input id="be-hosp" class="in" list="hosplist" value="' + E(v.hospital) + '">' +
-      '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="be-sum" class="in" rows="3">' + E(v.summary) + '</textarea>' +
+      '<label class="f">요약 (비워 두면 AI가 3줄 이내로 요약)</label><textarea id="be-sum" class="in" rows="3">' + E(v.summary) + '</textarea>' + sumNote(v) +
       '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="be-sec" class="in" rows="14">' + E(secText(v.sections)) + '</textarea>' +
       '<div class="row" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="savebase" data-v="' + v.date + '"' + (S.busy.hb ? ' disabled' : '') + '>저장</button><span class="muted small">날짜는 바꿀 수 없어요. 고친 내용은 앱에 바로 반영돼요.</span></div>' +
       (v.lk ? '<div class="card" style="margin-top:22px"><div class="row"><h2 style="margin:0">이 기록에 올린 녹음</h2><span class="sp"></span>' + (STATUS_TXT[v.lk.status] ? pill(STATUS_TXT[v.lk.status][0], STATUS_TXT[v.lk.status][1]) : '') + (v.lk.deleted_at ? pill('숨김 · ' + fmtTs(v.lk.deleted_at), 'p-gray') + '<button class="btn sm" data-act="unhidedb" data-v="' + v.lk.id + '">되돌리기</button>' : '') + '</div>' + recSection(v.lk, true) + trSection(v.lk) +
@@ -852,7 +885,7 @@ function visitDetail(id) {
     '<div class="grid g2" style="gap:10px"><div><label class="f">날짜</label><input id="ve-date" type="date" class="in" value="' + E(x.date) + '"></div><div><label class="f">종류</label>' + sel('ve-kind', x.kind, K.V_KINDS) + '</div></div>' +
     '<label class="f">제목</label><input id="ve-title" class="in" value="' + E(x.title || (x.summary || {}).title || '') + '">' +
     '<label class="f">병원</label><input id="ve-hosp" class="in" list="hosplist" value="' + E(x.hospital) + '">' +
-    '<label class="f">요약 (카드에 보이는 한두 문장)</label><textarea id="ve-sum" class="in" rows="3">' + E(s.summary || '') + '</textarea>' +
+    '<label class="f">요약 (비워 두면 AI가 3줄 이내로 요약)</label><textarea id="ve-sum" class="in" rows="3">' + E(s.summary || '') + '</textarea>' + sumNote(s) +
     '<label class="f">내용 (## 소제목, - 항목)</label><textarea id="ve-sec" class="in" rows="10">' + E(secText(s.sections)) + '</textarea>' +
     '<div class="row" style="margin-top:10px"><button class="btn" data-act="close">취소</button><button class="btn pri" data-act="savevisit" data-v="' + x.id + '"' + (S.busy[key] ? ' disabled' : '') + '>저장</button></div>' +
     trSection(x) +
@@ -1121,7 +1154,7 @@ function logDetail(id) {
 
 // ── API 사용현황 ──
 const SVC = { anthropic: 'Claude (Anthropic)', openai: '받아쓰기 (OpenAI)', google_drive: '구글 드라이브' };
-const FNK = { 'process-visit': '진료 정리', 'urgent-care': '응급 증상', 'drive-backup': '드라이브 백업' };
+const FNK = { 'process-visit': '진료 정리', 'note-summary': '직접 적은 내용 요약', 'urgent-care': '응급 증상', 'drive-backup': '드라이브 백업' };
 const nf = n => Number(n || 0).toLocaleString('en-US');
 const usd = v => '$' + (v < 1 ? v.toFixed(4) : v.toFixed(2));
 const dur = s => { s = Math.round(s || 0); const m = Math.floor(s / 60); return (m ? m + '분 ' : '') + (s % 60) + '초'; };
@@ -1339,8 +1372,14 @@ root.addEventListener('click', e => {
     case 'savebase': guard('hb', async () => {
       const title = (val('be-title') || '').trim();
       if (!title) throw new Error('제목을 입력해 주세요.');
-      const o = { kind: val('be-kind'), title, hospital: (val('be-hosp') || '').trim(), summary: (val('be-sum') || '').trim(), sections: parseSecText(val('be-sec')) };
-      await setRec(editKey(v), { done: true, date: todayISO(), hospital: '', note: JSON.stringify(o) });
+      const meta = { kind: val('be-kind'), title, hospital: (val('be-hosp') || '').trim() };
+      const typed = (val('be-sum') || '').trim(), sections = parseSecText(val('be-sec'));
+      const find = () => allVisits().find(x => x.src === 'base' && x.date === v);
+      const seen = String(find().summary || '').trim();
+      await loadRecs(); // 그사이 채워진 요약을 덮지 않게 새로 읽는다
+      const r = sumNext(find(), typed, typed !== seen, sections);
+      await setRec(editKey(v), { done: true, date: todayISO(), hospital: '', note: JSON.stringify(Object.assign(meta, r.next)) });
+      if (r.ask) await askSummary({ date: v }, r.next.sumReq);
       toast('저장했어요');
     }); break;
     case 'resetbase': if (confirm('고친 내용을 버리고 원래 기록으로 되돌릴까요?')) guard('hb', async () => { await setRec(editKey(v), { done: false, note: '' }); render.lastSel = null; toast('원래 기록으로 되돌렸어요'); }); break;
@@ -1357,19 +1396,21 @@ root.addEventListener('click', e => {
       const x = S.visits.find(y => y.id === v);
       const date = val('ve-date');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error('날짜를 확인해 주세요.');
-      const text = { summary: (val('ve-sum') || '').trim(), sections: parseSecText(val('ve-sec')) };
+      const typed = (val('ve-sum') || '').trim(), sections = parseSecText(val('ve-sec'));
       const meta = { date, kind: val('ve-kind'), title: (val('ve-title') || '').trim(), hospital: (val('ve-hosp') || '').trim() };
-      const seen = textKey(ownOf(x) || x.summary), cur = await freshVisit(v), own = ownOf(cur);
+      const before = ownOf(x) || x.summary || {}, seen = textKey(before), cur = await freshVisit(v), own = ownOf(cur), old = own || cur.summary || {};
       const stale = async () => { await loadVisits(); throw new Error('그사이 기록이 바뀌었어요. 확인하고 다시 저장해 주세요.'); };
       if (textKey(own || cur.summary) !== seen) await stale();
-      const norm = o => textKey({ summary: ((o && o.summary) || '').trim(), sections: parseSecText(secText(o && o.sections)) });
-      const changed = textKey(text) !== norm(own || cur.summary);
+      const r = sumNext(old, typed, typed !== String(before.summary || '').trim(), sections), text = r.next;
+      const changed = JSON.stringify(text) !== JSON.stringify(sumPack(String(old.summary || '').trim(), parseSecText(secText(old.sections)), old));
       // 녹음이 올라가 있고 아직 정리 전이면 visits.summary에 적어도 서버가 덮으므로 따로 보관한다 (앱의 eSave와 같은 규칙)
       const apart = !!own || inProgress(cur) || (!!cur.audio_path && !cur.transcript);
+      const marks = { sumBy: undefined, sumState: undefined, sumReq: undefined, sumAt: undefined };
       if (changed && apart) await putOwn(v, text);
-      else if (changed) meta.summary = Object.assign({}, cur.summary, { title: meta.title }, text, { byHand: true });
+      else if (changed) meta.summary = Object.assign({}, cur.summary, { title: meta.title }, marks, text, { byHand: true });
       else if (!apart && cur.summary) meta.summary = Object.assign({}, cur.summary, { title: meta.title });
       if (!await patchVisit(v, meta, meta.summary ? cur.updated_at : '')) await stale();
+      if (r.ask) await askSummary({ id: v }, text.sumReq);
       toast('저장했어요');
     }); break;
     case 'savetr': guard('v' + v, async () => {
@@ -1485,7 +1526,7 @@ root.addEventListener('input', e => {
 
 // 진행 중인 받아쓰기·요약은 4초마다 확인
 setInterval(() => {
-  if (!document.hidden && auth() && S.loaded && S.visits.some(inProgress)) loadVisits().then(() => { loadLog().catch(() => {}); render(); }).catch(() => {});
+  if (!document.hidden && auth() && S.loaded && (S.visits.some(inProgress) || sumPending())) Promise.all([loadVisits(), loadRecs()]).then(() => { loadLog().catch(() => {}); render(); }).catch(() => {});
 }, 4000);
 // 다른 곳에서 바뀐 내용은 창으로 돌아올 때 다시 불러온다 (편집 중이 아닐 때)
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.docView) { S.docView = null; render(); } else if (e.key === 'Escape' && S.hospAsk) { S.hospAsk = null; render(); } });
