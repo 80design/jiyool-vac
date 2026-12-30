@@ -455,7 +455,9 @@ const textKey = o => JSON.stringify([(o && o.summary) || '', secText(o && o.sect
 const SUM_WAIT_MS = 120000;
 function sumMark(o) { const m = {}; ['sumBy', 'sumState', 'sumReq', 'sumAt'].forEach(k => { if (o && o[k]) m[k] = o[k]; }); return m; }
 function sumPack(summary, sections, marks) { return Object.assign({ summary, sections }, sumMark(marks)); }
-const sumFresh = o => !!o && o.sumState === 'wait' && Date.now() - Date.parse(o.sumAt || 0) < SUM_WAIT_MS;
+// 호출이 바로 실패한 요청 번호. 기다리지 않고 실패로 보여 준다
+const sumErr = {};
+const sumFresh = o => !!o && o.sumState === 'wait' && !sumErr[o.sumReq] && Date.now() - Date.parse(o.sumAt || 0) < SUM_WAIT_MS;
 const sumHasBody = sections => (sections || []).some(x => (x.items || []).some(i => String(i).replace(/\[([^\]]*)\]\(https?:\/\/[^\s)]+\)/g, '$1').replace(/https?:\/\/[^\s<>]+/g, '').trim()));
 function sumNext(old, typed, touched, sections) {
   const was = String(old.summary || '').trim(), ai = old.sumBy === 'ai';
@@ -475,7 +477,7 @@ async function askSummary(target, req) {
   try {
     const res = await api('/functions/v1/note-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ req }, target)) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-  } catch (e) { toast('저장은 됐지만 요약을 시작하지 못했어요. 2분 뒤 요약 칸을 비운 채 다시 저장해 주세요.', true); }
+  } catch (e) { sumErr[req] = true; render(); toast('저장은 됐지만 요약을 시작하지 못했어요. 요약 칸을 비운 채 다시 저장해 주세요.', true); }
 }
 function sumPending() {
   return S.visits.some(x => sumFresh(x.summary)) || Object.keys(S.recs).some(k => {
@@ -1525,7 +1527,11 @@ root.addEventListener('input', e => {
 });
 
 // 진행 중인 받아쓰기·요약은 4초마다 확인
+let sumWaiting = false;
 setInterval(() => {
+  // 응답 없이 기다리는 시간이 지나면 실패 표시로 다시 그린다
+  if (sumWaiting && !sumPending() && !document.hidden) render();
+  sumWaiting = sumPending();
   if (!document.hidden && auth() && S.loaded && (S.visits.some(inProgress) || sumPending())) Promise.all([loadVisits(), loadRecs()]).then(() => { loadLog().catch(() => {}); render(); }).catch(() => {});
 }, 4000);
 // 다른 곳에서 바뀐 내용은 창으로 돌아올 때 다시 불러온다 (편집 중이 아닐 때)
